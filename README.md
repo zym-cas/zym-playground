@@ -8,6 +8,8 @@
 计算内核是 [Zym](https://github.com/ToddZZF/zym)（纯 Rust 符号计算库）编译出的
 WebAssembly，通过 Web Worker 在**你自己的浏览器里**运行：不上传题目、不排队、不限次数。
 
+**在线试用：** <https://zym-cas.github.io/zym-playground/>
+
 ---
 
 ## 技术栈
@@ -153,11 +155,19 @@ npm test
 - Output directory：`dist`
 - 同样需要在构建环境里准备 Rust / wasm-bindgen（或用预构建产物）。
 
-### GitHub Pages
+### GitHub Pages（本仓库自动部署）
 
-1. 在 `vite.config.ts` 设置 `base: "/<repo-name>/"`（或构建时 `npx vite build --base=/<repo-name>/`）；
-2. 先 `npm run build:wasm`，再 `npm run build`；
-3. 把 `dist/` 发布到 Pages（例如 `actions/upload-pages-artifact` → `actions/deploy-pages`）。
+推送到 `main` 后，`.github/workflows/deploy-pages.yml` 会自动：
+
+1. 浅克隆 [`zym-cas/zym`](https://github.com/zym-cas/zym)，用 `wasm-bindgen` 0.2.130
+   构建 `vendor/zym-wasm/`；
+2. 以 `ZYM_BASE=/zym-playground/` 运行 `npm run build`；
+3. 通过 `actions/upload-pages-artifact` → `actions/deploy-pages` 发布 `dist/`。
+
+线上地址：<https://zym-cas.github.io/zym-playground/>。
+
+手动复现时，`vite.config.ts` 会读取 `ZYM_BASE` 设置子路径，先 `npm run build:wasm`
+再 `npm run build`，最后把 `dist/` 发布到任意静态托管即可。
 
 子路径部署时，`index.html` 里的图标与资源都由 Vite 按 `base` 重写；wasm 的 `?url`
 导入也会自动带上前缀。
