@@ -151,8 +151,16 @@ html {
    基底
    ========================================================================== */
 @layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
   body {
     margin: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
     background-color: var(--bg-editor);
     color: var(--ink);
     font-family: var(--font-ui);

@@ -200,6 +200,7 @@ export function App() {
   const previousDocRef = useRef(doc);
   const [evalError, setEvalError] = useState<Diagnostic | null>(null);
   const [activeLine, setActiveLine] = useState(1);
+  const [composing, setComposing] = useState(false);
   const [drawer, setDrawer] = useState<DrawerTab | null>(null);
 
   const clientRef = useRef<EngineClient | null>(null);
@@ -280,6 +281,11 @@ export function App() {
   // ── document evaluation (100ms debounce) ─────────────────────────────────
   useEffect(() => {
     if (status.lifecycle !== "ready") return;
+    if (composing) {
+      // Drop any evaluation that was already in flight before composition.
+      revisionRef.current += 1;
+      return;
+    }
     const engine = clientRef.current;
     if (engine === null) return;
 
@@ -305,7 +311,7 @@ export function App() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [doc, mode, status.lifecycle]);
+  }, [doc, mode, status.lifecycle, composing]);
 
   // ── keyboard: Ctrl/⌘+K opens the syntax drawer ───────────────────────────
   useEffect(() => {
@@ -450,6 +456,8 @@ export function App() {
             definedFunctions={definedFunctions}
             activeLine={activeLine}
             onActiveLineChange={setActiveLine}
+            composing={composing}
+            onComposingChange={setComposing}
             autoFocus={autoFocus}
           />
         </main>

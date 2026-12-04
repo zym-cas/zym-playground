@@ -45,7 +45,6 @@ import {
   useEffect,
   useImperativeHandle,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -63,7 +62,6 @@ import {
 } from "./completionSource";
 import { docLineClassField, sheetSpacerField } from "./alignment";
 import { forceCodeMirrorMeasure } from "./measure";
-import { mobileResultsField, setMobileRows, type MobileRow } from "./mobileResults";
 import type { CompletionCandidate, CompletionQuery, SignatureHint } from "./props";
 import SignatureBar from "./SignatureBar";
 import type { Ref } from "react";
@@ -337,12 +335,14 @@ export interface LiveSheetProps {
   diagnostics: readonly ReplDiagnostic[];
   variables?: readonly string[];
   definedFunctions?: readonly string[];
-  /** Rows rendered as block widgets on narrow screens. */
-  mobileRows?: readonly MobileRow[];
   activeLine: number;
   onActiveLineChange(line: number): void;
-  /** Narrow layout: render a custom line-number gutter measured from the DOM. */
+  /** Narrow layout: render a custom line-number gutter. */
   mobile?: boolean;
+  /** Line tops (relative to the editor shell) for the mobile gutter. */
+  mobileLineTops?: readonly number[];
+  /** IME composition started/ended (used to pause evaluation and the popup). */
+  onComposingChange?(composing: boolean): void;
   onViewReady?(view: EditorView | null): void;
   autoFocus?: boolean;
   ref?: Ref<LiveSheetHandle>;
@@ -355,10 +355,11 @@ export function LiveSheet({
   diagnostics,
   variables = [],
   definedFunctions = [],
-  mobileRows = [],
   activeLine,
   onActiveLineChange,
   mobile = false,
+  mobileLineTops = [],
+  onComposingChange,
   onViewReady,
   autoFocus = false,
   ref,
@@ -381,6 +382,7 @@ export function LiveSheet({
     definedFunctions,
     activeLine,
     onActiveLineChange,
+    onComposingChange,
   });
   latestRef.current = {
     value,
@@ -391,14 +393,14 @@ export function LiveSheet({
     definedFunctions,
     activeLine,
     onActiveLineChange,
+    onComposingChange,
   };
 
   const [panel, setPanel] = useState<PanelState>(EMPTY_PANEL);
   const panelRef = useRef<PanelState>(EMPTY_PANEL);
   const [hint, setHint] = useState<SignatureHint | null>(null);
-  const [mobileLineTops, setMobileLineTops] = useState<readonly number[]>([]);
-  const mobileLineTopsRef = useRef<readonly number[]>([]);
   const lastHintKeyRef = useRef("");
+  const measureTimerRef = useRef<number | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const listboxId = useId();
 
@@ -449,32 +451,6 @@ export function LiveSheet({
     }),
     [],
   );
-
-  const measureMobileLines = useCallback(() => {
-    const view = viewRef.current;
-    const shell = shellRef.current;
-    if (view === null || shell === null) return;
-    // Filter out the empty `.cm-line` buffers CodeMirror creates for mobile
-    // result block widgets; only real document lines carry `zym-doc-line`.
-    const lineElements = view.contentDOM.querySelectorAll<HTMLElement>(
-      ".cm-line.zym-doc-line",
-    );
-    const shellTop = shell.getBoundingClientRect().top;
-    const tops: number[] = [];
-    for (let index = 0; index < lineElements.length; index += 1) {
-      const rect = lineElements[index]!.getBoundingClientRect();
-      tops.push(Math.round((rect.top - shellTop) * 100) / 100);
-    }
-    const previous = mobileLineTopsRef.current;
-    if (
-      tops.length === previous.length &&
-      tops.every((top, index) => Math.abs(top - previous[index]!) <= 0.5)
-    ) {
-      return;
-    }
-    mobileLineTopsRef.current = tops;
-    setMobileLineTops(tops);
-  }, []);
 
   // ── CodeMirror instance ──────────────────────────────────────────────────
   useEffect(() => {
@@ -528,13 +504,22 @@ export function LiveSheet({
       const height = Math.min(Math.max(count, 1), COMPLETION_MAX_ROWS) * COMPLETION_ROW_HEIGHT + 10;
       const below = coords.bottom - rect.top + COMPLETION_GAP;
       const above = coords.top - rect.top - height - COMPLETION_GAP;
-      const spaceBelow = window.innerHeight - coords.bottom;
+      // Compare against the visual viewport: the on-screen keyboard shrinks it
+      // without necessarily resizing the layout viewport.
+      const viewport = window.visualViewport;
+      const viewportTop = viewport?.offsetTop ?? 0;
+      const viewportHeight = viewport?.height ?? window.innerHeight;
+      const spaceBelow = viewportTop + viewportHeight - coords.bottom;
       const top = spaceBelow > height + 12 ? below : Math.max(6, above);
       return { left, top, width };
     };
 
     const refreshCompletion = (view: EditorView) => {
       if (!mountedRef.current) return;
+      if (view.composing) {
+        closePanelRef.current();
+        return;
+      }
       if (view.contentDOM.ownerDocument.activeElement !== view.contentDOM) {
         closePanelRef.current();
         return;
@@ -568,11 +553,14 @@ export function LiveSheet({
         .map((candidate) => `${candidate.kind}:${candidate.label}:${candidate.matchedAlias ?? ""}`)
         .join("|");
       const previous = panelRef.current;
-      const index =
-        previous.open && previous.key === key
-          ? Math.min(previous.index, candidates.length - 1)
-          : 0;
-      const placement = placePanel(view, candidates.length);
+      const sameList = previous.open && previous.key === key;
+      const index = sameList ? Math.min(previous.index, candidates.length - 1) : 0;
+      // Keep the panel anchored while the same candidate list is shown; only
+      // reposition when the list changes. Recomputing on every keystroke made
+      // the popup jump when the IME resized the viewport.
+      const placement = sameList
+        ? { left: previous.left, top: previous.top, width: previous.width }
+        : placePanel(view, candidates.length);
       applyPanelRef.current({ open: true, candidates, index, key, ...placement });
     };
 
@@ -780,8 +768,26 @@ export function LiveSheet({
       emitSignature(update.view);
       reportActiveLine(update.view);
 
+      // Wrapped lines and block-free layout can still leave CodeMirror's
+      // height map one frame behind (rAF is paused in embedded webviews). A
+      // deferred measure keeps the caret on the correct visual line.
+      if (!update.view.composing && (update.docChanged || update.selectionSet)) {
+        if (measureTimerRef.current !== null) window.clearTimeout(measureTimerRef.current);
+        const target = update.view;
+        measureTimerRef.current = window.setTimeout(() => {
+          measureTimerRef.current = null;
+          if (mountedRef.current && viewRef.current === target) {
+            forceCodeMirrorMeasure(target);
+          }
+        }, 0);
+      }
+
       if (kind !== undefined) {
         if (kind !== "accept") closePanelRef.current();
+        return;
+      }
+      if (update.view.composing) {
+        closePanelRef.current();
         return;
       }
       refreshCompletion(update.view);
@@ -790,6 +796,14 @@ export function LiveSheet({
     const domHandlers = EditorView.domEventHandlers({
       focus(_event, view) {
         emitSignature(view);
+      },
+      compositionstart(_event, _view) {
+        closePanelRef.current();
+        latestRef.current.onComposingChange?.(true);
+      },
+      compositionend(_event, view) {
+        latestRef.current.onComposingChange?.(false);
+        refreshCompletion(view);
       },
       blur(_event, _view) {
         if (!mountedRef.current) return;
@@ -851,7 +865,6 @@ export function LiveSheet({
         paramSessionField,
         docLineClassField,
         sheetSpacerField,
-        mobileResultsField,
         keymapCommands,
         compartmentsRef.current.highlight.of(
           buildHighlightExtension(
@@ -882,6 +895,13 @@ export function LiveSheet({
     emitSignatureRef.current = () => emitSignature(view);
     onViewReady?.(view);
 
+    // The on-screen keyboard shrinks the visual viewport. Close the popup
+    // instead of letting it flip/reposition under the keyboard.
+    const visualViewport = window.visualViewport;
+    const onViewportResize = () => closePanelRef.current();
+    visualViewport?.addEventListener("resize", onViewportResize);
+    window.addEventListener("resize", onViewportResize);
+
     if (autoFocus) {
       view.focus();
       view.dispatch({ selection: EditorSelection.cursor(0) });
@@ -889,6 +909,12 @@ export function LiveSheet({
 
     return () => {
       mountedRef.current = false;
+      visualViewport?.removeEventListener("resize", onViewportResize);
+      window.removeEventListener("resize", onViewportResize);
+      if (measureTimerRef.current !== null) {
+        window.clearTimeout(measureTimerRef.current);
+        measureTimerRef.current = null;
+      }
       view.destroy();
       viewRef.current = null;
       refreshCompletionRef.current = null;
@@ -946,78 +972,6 @@ export function LiveSheet({
       setDiagnostics(view.state, toCmDiagnostics(diagnostics, view.state.doc.length)),
     );
   }, [diagnostics]);
-
-  // ── mobile result widgets ────────────────────────────────────────────────
-  const mobileRowsRef = useRef(mobileRows);
-  mobileRowsRef.current = mobileRows;
-  const mobileKey = mobileRows
-    .map((row) => `${row.key}:${row.kind}:${row.html ?? ""}:${row.text ?? ""}`)
-    .join("\u0001");
-  useLayoutEffect(() => {
-    const view = viewRef.current;
-    if (view === null) return;
-    view.dispatch({ effects: setMobileRows.of(mobileRowsRef.current) });
-    // Block-widget heights and wrapped lines must be measured before paint so
-    // the line-number gutter does not drift on mobile.
-    forceCodeMirrorMeasure(view);
-    measureMobileLines();
-  }, [mobileKey, measureMobileLines]);
-
-  // Keep the highlighted candidate visible in the list.
-  useEffect(() => {
-    if (!panel.open) return;
-    const list = listRef.current;
-    if (list === null) return;
-    const top = panel.index * COMPLETION_ROW_HEIGHT;
-    const bottom = top + COMPLETION_ROW_HEIGHT;
-    if (top < list.scrollTop) list.scrollTop = top;
-    else if (bottom > list.scrollTop + list.clientHeight) {
-      list.scrollTop = bottom - list.clientHeight;
-    }
-  }, [panel.open, panel.index]);
-
-  // Keep the mobile line-number gutter in sync with wrapping, results and
-  // edits. It is measured from the real `.cm-line` boxes, so it can never
-  // drift like CodeMirror's height-map gutter.
-  useLayoutEffect(() => {
-    if (!mobile) {
-      if (mobileLineTopsRef.current.length > 0) {
-        mobileLineTopsRef.current = [];
-        setMobileLineTops([]);
-      }
-      return;
-    }
-    measureMobileLines();
-  }, [mobile, value, mobileKey, measureMobileLines]);
-
-  useEffect(() => {
-    if (!mobile) return;
-    const onResize = () => measureMobileLines();
-    window.addEventListener("resize", onResize);
-    const host = hostRef.current;
-    const observer =
-      host !== null && typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(() => measureMobileLines())
-        : null;
-    if (observer !== null && host !== null) observer.observe(host);
-
-    // KaTeX widget heights and fonts can settle a frame or two after the
-    // results are inserted; re-measure so the custom gutter never lags behind.
-    const timers = [0, 80, 240].map((delay) =>
-      window.setTimeout(() => measureMobileLines(), delay),
-    );
-    let cancelled = false;
-    void document.fonts?.ready.then(() => {
-      if (!cancelled) measureMobileLines();
-    });
-
-    return () => {
-      cancelled = true;
-      for (const timer of timers) window.clearTimeout(timer);
-      window.removeEventListener("resize", onResize);
-      observer?.disconnect();
-    };
-  }, [mobile, mobileKey, measureMobileLines]);
 
   const optionId = (index: number) => `${listboxId}-option-${index}`;
 

@@ -110,10 +110,10 @@ ZYM_WASM_DIR=/path/to/zym/crates/zym-wasm npm run dev
 ```text
 src/
 ├── App.tsx                 # 46px 顶栏 + 左右演算本 + 38px 快捷算符条 + localStorage
-├── components/             # TopBar / Sheet（对齐与拖拽）/ ResultPane / OperatorBar /
-│                           # HelperDrawer 与共享 UI 小工具
+├── components/             # TopBar / Sheet（左右对齐、拖拽与窄屏结果层）/
+│                           # ResultPane / OperatorBar / HelperDrawer 与共享 UI 小工具
 ├── editor/                 # LiveSheet（CodeMirror 多行文档）、候选框、签名提示、
-│                           # alignment（行高占位）、mobileResults（窄屏堆叠）
+│                           # alignment（行内边距占位）、measure（同步测量）
 ├── engine/                 # zymAdapter / Worker / protocol / documentEval / EngineClient
 ├── lang/                   # 纯语言核：词法、Pratt parser、静态分析、类型归约、
 │                           # 运算符分派、求值器、LaTeX 渲染、docBlocks、唯一注册表

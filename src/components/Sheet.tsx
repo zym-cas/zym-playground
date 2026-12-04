@@ -2,14 +2,18 @@
  * The live side-by-side sheet.
  *
  * Layout: one outer scroll container; inside it a grid with the editor (56%),
- * a 1px divider and the result column (44%). The divider can be dragged; below
- * 768px the result column is hidden and results are rendered as block widgets
- * right under their source block.
+ * a 1px divider and the result column (44%). The divider can be dragged.
  *
- * Alignment: result rows are absolutely positioned at the editor's
- * `lineBlockAt(startLine).top`. When a result is taller than its source block a
- * spacer widget of exactly the missing height is appended after the block, so
- * the following rows never drift.
+ * Below 768px the layout stacks: the result pane is hidden and results are
+ * rendered in an absolutely positioned layer inside the left column, directly
+ * under their source block. The editor reserves that space with line padding.
+ * They are deliberately NOT CodeMirror block widgets: block widgets create
+ * extra `.cm-line` buffers, which broke wrapping, caret placement and the
+ * line-number gutter in the mobile webview.
+ *
+ * Alignment: result rows are positioned at the source line's top (desktop) or
+ * at the block's last line + a small gap (mobile). Line padding of exactly the
+ * missing height keeps every following row on the same baseline.
  */
 
 import {
@@ -17,7 +21,6 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -28,10 +31,8 @@ import type { DocBlockResult } from "../engine/documentEval.ts";
 import { setSheetSpacers, type SheetSpacer } from "../editor/alignment";
 import { forceCodeMirrorMeasure } from "../editor/measure";
 import { LiveSheet, type LiveSheetHandle } from "../editor/LiveSheet";
-import type { MobileRow } from "../editor/mobileResults";
 import type { ReplMode } from "../lang/ast";
 import type { Diagnostic } from "../lang/span";
-import { renderLatexHtml } from "./ui";
 import ResultPane, { type RowGeometry } from "./ResultPane";
 
 export interface SheetHandle {
@@ -50,11 +51,16 @@ export interface SheetProps {
   definedFunctions: readonly string[];
   activeLine: number;
   onActiveLineChange(line: number): void;
+  /** IME composition in progress: pause evaluation and forced measures. */
+  composing?: boolean;
+  onComposingChange?(composing: boolean): void;
   autoFocus?: boolean;
   ref?: React.Ref<SheetHandle>;
 }
 
 const NARROW_QUERY = "(max-width: 767px)";
+/** Vertical breathing room around a stacked mobile result. */
+const MOBILE_RESULT_GAP = 10;
 
 function sameGeometry(left: readonly RowGeometry[], right: readonly RowGeometry[]): boolean {
   if (left.length !== right.length) return false;
@@ -72,35 +78,6 @@ function sameGeometry(left: readonly RowGeometry[], right: readonly RowGeometry[
   return true;
 }
 
-function mobileRowsFrom(results: readonly DocBlockResult[]): MobileRow[] {
-  const rows: MobileRow[] = [];
-  for (const row of results) {
-    if (row.status === "value" && row.latex !== null) {
-      rows.push({
-        key: `mobile-${row.startLine}`,
-        endLine: row.endLine,
-        kind: "math",
-        html: renderLatexHtml(row.latex, true),
-      });
-    } else if (row.status === "error") {
-      rows.push({
-        key: `mobile-${row.startLine}`,
-        endLine: row.endLine,
-        kind: "error",
-        text: row.note ?? "这一行还没有算完",
-      });
-    } else if ((row.status === "meta" || row.status === "assumption") && row.note !== null) {
-      rows.push({
-        key: `mobile-${row.startLine}`,
-        endLine: row.endLine,
-        kind: "note",
-        text: row.note,
-      });
-    }
-  }
-  return rows;
-}
-
 export function Sheet({
   source,
   onChange,
@@ -111,6 +88,8 @@ export function Sheet({
   definedFunctions,
   activeLine,
   onActiveLineChange,
+  composing = false,
+  onComposingChange,
   autoFocus = false,
   ref,
 }: SheetProps) {
@@ -120,12 +99,17 @@ export function Sheet({
   );
   const [geometry, setGeometry] = useState<RowGeometry[]>([]);
   const [ready, setReady] = useState(false);
+  const [mobileLineTops, setMobileLineTops] = useState<readonly number[]>([]);
 
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const rightRef = useRef<HTMLDivElement | null>(null);
+  const mobileLayerRef = useRef<HTMLDivElement | null>(null);
   const liveRef = useRef<LiveSheetHandle | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const draggingRef = useRef(false);
+
+  const composingRef = useRef(composing);
+  composingRef.current = composing;
 
   const resultsRef = useRef(results);
   resultsRef.current = results;
@@ -158,21 +142,127 @@ export function Sheet({
 
   const sync = useCallback(() => {
     const view = viewRef.current;
-    const right = rightRef.current;
-    if (view === null || right === null) return;
+    if (view === null) return;
+    // Do not force a CodeMirror measure while the IME is composing; it can
+    // rescroll/reflow the editor under the popup. Measure after composition.
+    const force = () => {
+      if (!composingRef.current) forceCodeMirrorMeasure(view);
+    };
 
     if (narrowRef.current) {
-      if (spacersRef.current.size > 0) {
-        spacersRef.current = new Map();
-        view.dispatch({ effects: setSheetSpacers.of([]) });
+      const layer = mobileLayerRef.current;
+      if (layer === null) return;
+      const rows = resultsRef.current;
+      const layerRect = layer.getBoundingClientRect();
+
+      const readLines = () => {
+        const elements = view.contentDOM.querySelectorAll<HTMLElement>(
+          ".cm-line.zym-doc-line",
+        );
+        const result: { top: number; bottom: number; padBottom: number }[] = [];
+        for (const element of elements) {
+          const rect = element.getBoundingClientRect();
+          const padBottom = Number.parseFloat(getComputedStyle(element).paddingBottom) || 0;
+          result.push({
+            top: rect.top - layerRect.top,
+            bottom: rect.bottom - layerRect.top,
+            padBottom,
+          });
+        }
+        return result;
+      };
+
+      let lines = readLines();
+      const publishLines = (measured: readonly { top: number }[]) => {
+        const tops = measured.map((line) => Math.round(line.top * 100) / 100);
+        setMobileLineTops((previous) => {
+          if (
+            previous.length === tops.length &&
+            tops.every((top, index) => Math.abs(top - previous[index]!) <= 0.5)
+          ) {
+            return previous;
+          }
+          return tops;
+        });
+      };
+
+      if (rows.length === 0) {
+        if (forceDispatchRef.current || spacersRef.current.size > 0) {
+          spacersRef.current = new Map();
+          view.dispatch({ effects: setSheetSpacers.of([]) });
+          force();
+          lines = readLines();
+        }
+        forceDispatchRef.current = false;
+        setGeometry([]);
+        publishLines(lines);
+        return;
       }
-      forceDispatchRef.current = false;
-      // Mobile results are block widgets and wrapped lines change height too;
-      // measure before returning so the gutter stays aligned.
-      forceCodeMirrorMeasure(view);
+
+      const heights = new Map<number, number>();
+      for (const row of rows) {
+        const content = contentsRef.current.get(row.startLine);
+        heights.set(row.startLine, content ? content.getBoundingClientRect().height : 0);
+      }
+
+      const wanted = new Map<number, number>();
+      for (const row of rows) {
+        const height = heights.get(row.startLine) ?? 0;
+        const pad = height > 0 ? Math.ceil(height + MOBILE_RESULT_GAP) : 0;
+        if (pad > 0) wanted.set(row.startLine, pad);
+      }
+
+      let changed = wanted.size !== spacersRef.current.size;
+      if (!changed) {
+        for (const [line, height] of wanted) {
+          if ((spacersRef.current.get(line) ?? 0) !== height) {
+            changed = true;
+            break;
+          }
+        }
+      }
+
+      if (changed || forceDispatchRef.current) {
+        forceDispatchRef.current = false;
+        spacersRef.current = wanted;
+        const endByStart = new Map<number, number>();
+        for (const row of rows) endByStart.set(row.startLine, row.endLine);
+        const specs: SheetSpacer[] = [];
+        for (const [startLine, height] of wanted) {
+          specs.push({
+            endLine: endByStart.get(startLine) ?? startLine,
+            height,
+            key: String(startLine),
+          });
+        }
+        view.dispatch({ effects: setSheetSpacers.of(specs) });
+        force();
+        lines = readLines();
+      }
+
+      const geometry: RowGeometry[] = rows.map((row) => {
+        const endIndex = Math.min(Math.max(1, row.endLine), lines.length);
+        const end = lines[endIndex - 1];
+        const height = heights.get(row.startLine) ?? 0;
+        return {
+          startLine: row.startLine,
+          // The result sits in the padding below the block's last line.
+          top: end ? end.bottom - end.padBottom + MOBILE_RESULT_GAP / 2 : 0,
+          leftHeight: height,
+        };
+      });
+
+      setGeometry((previous) =>
+        sameGeometry(previous, geometry) ? previous : geometry,
+      );
+      setReady(true);
+      publishLines(lines);
+      force();
       return;
     }
 
+    const right = rightRef.current;
+    if (right === null) return;
     const rows = resultsRef.current;
     if (rows.length === 0) {
       if (forceDispatchRef.current || spacersRef.current.size > 0) {
@@ -181,7 +271,7 @@ export function Sheet({
       }
       forceDispatchRef.current = false;
       setGeometry([]);
-      forceCodeMirrorMeasure(view);
+      force();
       return;
     }
 
@@ -260,7 +350,7 @@ export function Sheet({
 
       // Force the gutter/height map to catch up; dispatching is only legal
       // outside an update, so this runs after `dispatch`.
-      forceCodeMirrorMeasure(view);
+      force();
 
       // Re-measure immediately: the line heights changed synchronously, and a
       // second pass in 16 ms would paint one frame at the old row positions.
@@ -277,7 +367,7 @@ export function Sheet({
       sameGeometry(previous, initialGeometry) ? previous : initialGeometry,
     );
     setReady(true);
-    forceCodeMirrorMeasure(view);
+    force();
   }, []);
 
   syncRef.current = sync;
@@ -319,6 +409,7 @@ export function Sheet({
   // change. A 16 ms timer here painted one frame with the previous row
   // geometry, which looked like the result jumping after a line insert.
   const lastSourceRef = useRef(source);
+  const lastNarrowRef = useRef(narrow);
   useLayoutEffect(() => {
     if (lastSourceRef.current !== source) {
       lastSourceRef.current = source;
@@ -326,8 +417,26 @@ export function Sheet({
       // Re-anchor the mapped spacer widgets after an edit.
       forceDispatchRef.current = true;
     }
+    if (lastNarrowRef.current !== narrow) {
+      lastNarrowRef.current = narrow;
+      spacersRef.current = new Map();
+      // Desktop and mobile reserve space differently; replace the whole set.
+      forceDispatchRef.current = true;
+    }
     syncRef.current();
-  }, [source, results, split, mode]);
+  }, [source, results, split, mode, narrow, composing]);
+
+  // Late font/KaTeX layout in the stacked mobile results can change the
+  // content heights; re-run the mobile sync a couple of times after results.
+  useEffect(() => {
+    if (!narrow) return;
+    const timers = [0, 80, 240].map((delay) =>
+      window.setTimeout(() => scheduleRef.current(), delay),
+    );
+    return () => {
+      for (const timer of timers) window.clearTimeout(timer);
+    };
+  }, [narrow, results]);
 
   // Window resize: re-measure after CodeMirror reflows.
   useEffect(() => {
@@ -388,15 +497,6 @@ export function Sheet({
     document.body.classList.remove("zym-resizing");
   };
 
-  // Block widgets for the narrow layout still create extra line elements in
-  // CodeMirror, so only publish them when the result column is actually
-  // hidden. On desktop the document must stay one `.cm-line` per source line
-  // for the alignment measurement.
-  const mobileRows = useMemo(
-    () => (narrow ? mobileRowsFrom(results) : []),
-    [results, narrow],
-  );
-
   const insertStep = useCallback((stepIndex: number) => {
     liveRef.current?.insertText(`_${stepIndex}`);
   }, []);
@@ -437,8 +537,9 @@ export function Sheet({
           diagnostics={diagnostics}
           variables={variables}
           definedFunctions={definedFunctions}
-          mobileRows={mobileRows}
           mobile={narrow}
+          mobileLineTops={mobileLineTops}
+          onComposingChange={onComposingChange}
           activeLine={activeLine}
           onActiveLineChange={onActiveLineChange}
           onViewReady={(view) => {
@@ -447,6 +548,18 @@ export function Sheet({
           }}
           autoFocus={autoFocus}
         />
+        {narrow ? (
+          <div ref={mobileLayerRef} className="zym-mobile-results">
+            <ResultPane
+              rows={results}
+              geometry={geometry}
+              activeLine={activeLine}
+              ready={ready}
+              onRegisterContent={registerContent}
+              onInsertStep={insertStep}
+            />
+          </div>
+        ) : null}
       </div>
 
       <div
@@ -463,14 +576,16 @@ export function Sheet({
       />
 
       <div ref={rightRef} className="zym-sheet__right">
-        <ResultPane
-          rows={results}
-          geometry={geometry}
-          activeLine={activeLine}
-          ready={ready}
-          onRegisterContent={registerContent}
-          onInsertStep={insertStep}
-        />
+        {narrow ? null : (
+          <ResultPane
+            rows={results}
+            geometry={geometry}
+            activeLine={activeLine}
+            ready={ready}
+            onRegisterContent={registerContent}
+            onInsertStep={insertStep}
+          />
+        )}
       </div>
     </div>
   );

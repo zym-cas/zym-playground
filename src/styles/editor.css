@@ -269,47 +269,6 @@
 }
 
 /* ==========================================================================
-   窄屏：结果以块级 widget 直接插在对应语句块下方
-   ========================================================================== */
-
-.zym-mobile-result {
-  display: none;
-}
-
-@media (max-width: 767px) {
-  .zym-mobile-result {
-    display: block;
-    margin: 2px 0 10px 4px;
-    padding: 4px 0 4px 12px;
-    border-left: 2px solid color-mix(in srgb, var(--accent) 40%, transparent);
-    color: var(--ink-strong);
-    font-family: var(--font-formula);
-    font-size: 1.08rem;
-    line-height: 1.5;
-    white-space: normal;
-    overflow-x: auto;
-  }
-
-  /* Reserve room for KaTeX's fraction/denominator overhang inside the
-     horizontally scrollable mobile result block. */
-  .zym-mobile-result__math {
-    padding: 6px 0 8px;
-  }
-
-  .zym-mobile-result__note {
-    color: var(--ink-muted);
-    font-family: var(--font-ui);
-    font-size: 12px;
-  }
-
-  .zym-mobile-result__error {
-    color: var(--danger);
-    font-family: var(--font-ui);
-    font-size: 12px;
-  }
-}
-
-/* ==========================================================================
    输入法式候选框：贴着光标，不抢焦点
    ========================================================================== */
 

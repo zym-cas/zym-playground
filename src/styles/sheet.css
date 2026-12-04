@@ -18,6 +18,8 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
@@ -55,6 +57,7 @@
 }
 
 .zym-sheet__left {
+  position: relative;
   min-width: 0;
   background: var(--bg-editor);
 }
@@ -479,15 +482,6 @@ body.zym-resizing {
   transform: translateY(0.5px);
 }
 
-.zym-mobile-result .katex-display {
-  margin: 0;
-  text-align: left;
-}
-
-.zym-mobile-result .katex-display > .katex {
-  text-align: left;
-}
-
 .zym-op-btn[data-circuit="true"][data-mode-active="true"] {
   border-color: color-mix(in srgb, var(--circuit-accent) 45%, transparent);
   background: var(--circuit-soft);
@@ -499,6 +493,42 @@ body.zym-resizing {
   height: 16px;
   margin: 0 2px;
   background: var(--border);
+}
+
+/* ==========================================================================
+   窄屏结果层：绝对定位在左栏内部的结果行，编辑器的行内边距为其预留空间。
+   不用 CodeMirror block widget，避免额外行元素破坏折行、光标和行号。
+   ========================================================================== */
+
+.zym-mobile-results {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 52px;
+  right: 8px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.zym-mobile-results .zym-result-block {
+  pointer-events: auto;
+  padding: 0 10px 0 10px;
+  border-left: 2px solid color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+.zym-mobile-results .zym-result-math {
+  font-size: 1.15rem;
+}
+
+.zym-mobile-results .zym-result-actions {
+  top: 0;
+  right: 0;
+}
+
+@media (hover: none) {
+  .zym-mobile-results .zym-result-actions {
+    opacity: 1;
+  }
 }
 
 /* ==========================================================================
