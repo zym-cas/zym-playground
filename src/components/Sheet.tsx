@@ -26,6 +26,7 @@ import type { EditorView } from "@codemirror/view";
 
 import type { DocBlockResult } from "../engine/documentEval.ts";
 import { setSheetSpacers, type SheetSpacer } from "../editor/alignment";
+import { forceCodeMirrorMeasure } from "../editor/measure";
 import { LiveSheet, type LiveSheetHandle } from "../editor/LiveSheet";
 import type { MobileRow } from "../editor/mobileResults";
 import type { ReplMode } from "../lang/ast";
@@ -166,6 +167,9 @@ export function Sheet({
         view.dispatch({ effects: setSheetSpacers.of([]) });
       }
       forceDispatchRef.current = false;
+      // Mobile results are block widgets and wrapped lines change height too;
+      // measure before returning so the gutter stays aligned.
+      forceCodeMirrorMeasure(view);
       return;
     }
 
@@ -177,6 +181,7 @@ export function Sheet({
       }
       forceDispatchRef.current = false;
       setGeometry([]);
+      forceCodeMirrorMeasure(view);
       return;
     }
 
@@ -253,15 +258,9 @@ export function Sheet({
       }
       view.dispatch({ effects: setSheetSpacers.of(spacers) });
 
-      // Force CodeMirror's height map (and the gutter) to catch up even when
-      // requestAnimationFrame is paused. Dispatching is only legal outside an
-      // update, so this runs after `dispatch`, never inside a measure write.
-      try {
-        view.requestMeasure();
-        (view as unknown as { readMeasured?: () => void }).readMeasured?.();
-      } catch {
-        // Private hook missing or busy: the regular rAF pass will catch up.
-      }
+      // Force the gutter/height map to catch up; dispatching is only legal
+      // outside an update, so this runs after `dispatch`.
+      forceCodeMirrorMeasure(view);
 
       // Re-measure immediately: the line heights changed synchronously, and a
       // second pass in 16 ms would paint one frame at the old row positions.
@@ -278,6 +277,7 @@ export function Sheet({
       sameGeometry(previous, initialGeometry) ? previous : initialGeometry,
     );
     setReady(true);
+    forceCodeMirrorMeasure(view);
   }, []);
 
   syncRef.current = sync;
@@ -336,15 +336,21 @@ export function Sheet({
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // Narrow-screen fallback.
+  // Narrow-screen fallback. A `resize` listener plus an immediate sync covers
+  // viewports that crossed the breakpoint before React attached the listener.
   useEffect(() => {
     const query = window.matchMedia(NARROW_QUERY);
-    const onChange = () => {
+    const update = () => {
       setNarrow(query.matches);
       scheduleRef.current();
     };
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
+    update();
+    query.addEventListener("change", update);
+    window.addEventListener("resize", update);
+    return () => {
+      query.removeEventListener("change", update);
+      window.removeEventListener("resize", update);
+    };
   }, []);
 
   useEffect(
@@ -432,6 +438,7 @@ export function Sheet({
           variables={variables}
           definedFunctions={definedFunctions}
           mobileRows={mobileRows}
+          mobile={narrow}
           activeLine={activeLine}
           onActiveLineChange={onActiveLineChange}
           onViewReady={(view) => {

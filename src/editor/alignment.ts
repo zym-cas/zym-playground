@@ -73,6 +73,33 @@ function mapSpecs(
   });
 }
 
+/**
+ * Marks every real document line with the `zym-doc-line` class. CodeMirror
+ * renders block widgets (the mobile results) with additional empty
+ * `.cm-line` elements; this marker lets the mobile gutter measure only the
+ * true source lines.
+ */
+function buildDocLineDecorations(doc: {
+  lines: number;
+  line(n: number): { from: number };
+}): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  for (let number = 1; number <= doc.lines; number += 1) {
+    const line = doc.line(number);
+    builder.add(line.from, line.from, Decoration.line({ class: "zym-doc-line" }));
+  }
+  return builder.finish();
+}
+
+export const docLineClassField = StateField.define<DecorationSet>({
+  create: (state) => buildDocLineDecorations(state.doc),
+  update(value, transaction) {
+    if (!transaction.docChanged) return value.map(transaction.changes);
+    return buildDocLineDecorations(transaction.state.doc);
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
 export const sheetSpacerField = StateField.define<PadState>({
   create: () => ({ specs: [], decorations: Decoration.none }),
   update(value, transaction) {

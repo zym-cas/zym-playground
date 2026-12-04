@@ -45,6 +45,7 @@ import {
   useEffect,
   useImperativeHandle,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -60,7 +61,8 @@ import {
   getCompletionPrefix,
   type CompletionPrefix,
 } from "./completionSource";
-import { sheetSpacerField } from "./alignment";
+import { docLineClassField, sheetSpacerField } from "./alignment";
+import { forceCodeMirrorMeasure } from "./measure";
 import { mobileResultsField, setMobileRows, type MobileRow } from "./mobileResults";
 import type { CompletionCandidate, CompletionQuery, SignatureHint } from "./props";
 import SignatureBar from "./SignatureBar";
@@ -339,6 +341,8 @@ export interface LiveSheetProps {
   mobileRows?: readonly MobileRow[];
   activeLine: number;
   onActiveLineChange(line: number): void;
+  /** Narrow layout: render a custom line-number gutter measured from the DOM. */
+  mobile?: boolean;
   onViewReady?(view: EditorView | null): void;
   autoFocus?: boolean;
   ref?: Ref<LiveSheetHandle>;
@@ -354,6 +358,7 @@ export function LiveSheet({
   mobileRows = [],
   activeLine,
   onActiveLineChange,
+  mobile = false,
   onViewReady,
   autoFocus = false,
   ref,
@@ -391,6 +396,8 @@ export function LiveSheet({
   const [panel, setPanel] = useState<PanelState>(EMPTY_PANEL);
   const panelRef = useRef<PanelState>(EMPTY_PANEL);
   const [hint, setHint] = useState<SignatureHint | null>(null);
+  const [mobileLineTops, setMobileLineTops] = useState<readonly number[]>([]);
+  const mobileLineTopsRef = useRef<readonly number[]>([]);
   const lastHintKeyRef = useRef("");
   const listRef = useRef<HTMLDivElement | null>(null);
   const listboxId = useId();
@@ -442,6 +449,32 @@ export function LiveSheet({
     }),
     [],
   );
+
+  const measureMobileLines = useCallback(() => {
+    const view = viewRef.current;
+    const shell = shellRef.current;
+    if (view === null || shell === null) return;
+    // Filter out the empty `.cm-line` buffers CodeMirror creates for mobile
+    // result block widgets; only real document lines carry `zym-doc-line`.
+    const lineElements = view.contentDOM.querySelectorAll<HTMLElement>(
+      ".cm-line.zym-doc-line",
+    );
+    const shellTop = shell.getBoundingClientRect().top;
+    const tops: number[] = [];
+    for (let index = 0; index < lineElements.length; index += 1) {
+      const rect = lineElements[index]!.getBoundingClientRect();
+      tops.push(Math.round((rect.top - shellTop) * 100) / 100);
+    }
+    const previous = mobileLineTopsRef.current;
+    if (
+      tops.length === previous.length &&
+      tops.every((top, index) => Math.abs(top - previous[index]!) <= 0.5)
+    ) {
+      return;
+    }
+    mobileLineTopsRef.current = tops;
+    setMobileLineTops(tops);
+  }, []);
 
   // ── CodeMirror instance ──────────────────────────────────────────────────
   useEffect(() => {
@@ -816,6 +849,7 @@ export function LiveSheet({
         EditorView.lineWrapping,
         EditorState.tabSize.of(2),
         paramSessionField,
+        docLineClassField,
         sheetSpacerField,
         mobileResultsField,
         keymapCommands,
@@ -919,11 +953,15 @@ export function LiveSheet({
   const mobileKey = mobileRows
     .map((row) => `${row.key}:${row.kind}:${row.html ?? ""}:${row.text ?? ""}`)
     .join("\u0001");
-  useEffect(() => {
+  useLayoutEffect(() => {
     const view = viewRef.current;
     if (view === null) return;
     view.dispatch({ effects: setMobileRows.of(mobileRowsRef.current) });
-  }, [mobileKey]);
+    // Block-widget heights and wrapped lines must be measured before paint so
+    // the line-number gutter does not drift on mobile.
+    forceCodeMirrorMeasure(view);
+    measureMobileLines();
+  }, [mobileKey, measureMobileLines]);
 
   // Keep the highlighted candidate visible in the list.
   useEffect(() => {
@@ -938,6 +976,49 @@ export function LiveSheet({
     }
   }, [panel.open, panel.index]);
 
+  // Keep the mobile line-number gutter in sync with wrapping, results and
+  // edits. It is measured from the real `.cm-line` boxes, so it can never
+  // drift like CodeMirror's height-map gutter.
+  useLayoutEffect(() => {
+    if (!mobile) {
+      if (mobileLineTopsRef.current.length > 0) {
+        mobileLineTopsRef.current = [];
+        setMobileLineTops([]);
+      }
+      return;
+    }
+    measureMobileLines();
+  }, [mobile, value, mobileKey, measureMobileLines]);
+
+  useEffect(() => {
+    if (!mobile) return;
+    const onResize = () => measureMobileLines();
+    window.addEventListener("resize", onResize);
+    const host = hostRef.current;
+    const observer =
+      host !== null && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => measureMobileLines())
+        : null;
+    if (observer !== null && host !== null) observer.observe(host);
+
+    // KaTeX widget heights and fonts can settle a frame or two after the
+    // results are inserted; re-measure so the custom gutter never lags behind.
+    const timers = [0, 80, 240].map((delay) =>
+      window.setTimeout(() => measureMobileLines(), delay),
+    );
+    let cancelled = false;
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) measureMobileLines();
+    });
+
+    return () => {
+      cancelled = true;
+      for (const timer of timers) window.clearTimeout(timer);
+      window.removeEventListener("resize", onResize);
+      observer?.disconnect();
+    };
+  }, [mobile, mobileKey, measureMobileLines]);
+
   const optionId = (index: number) => `${listboxId}-option-${index}`;
 
   return (
@@ -948,6 +1029,21 @@ export function LiveSheet({
       data-active-line={activeLine}
     >
       <div ref={hostRef} />
+
+      {mobile ? (
+        <div className="zym-mobile-gutter" aria-hidden="true">
+          {mobileLineTops.map((top, index) => (
+            <span
+              key={index}
+              className="zym-mobile-gutter__num"
+              data-active={activeLine === index + 1 ? "true" : undefined}
+              style={{ top }}
+            >
+              {index + 1}
+            </span>
+          ))}
+        </div>
+      ) : null}
 
       {panel.open ? (
         <div

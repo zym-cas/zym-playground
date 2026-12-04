@@ -218,6 +218,56 @@
   overflow: hidden;
 }
 
+
+/* ==========================================================================
+   窄屏行号槽：CM 的高度图在暂停动画帧的 webview 里会累计漂移，移动端改用
+   由真实 `.cm-line` 盒子测量出的行号层。
+   ========================================================================== */
+
+.zym-mobile-gutter {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .zym-sheet-editor .cm-gutters {
+    display: none;
+  }
+
+  .zym-sheet-editor .cm-content {
+    padding-left: 52px;
+  }
+
+  .zym-mobile-gutter {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 4;
+    width: 44px;
+    border-right: 1px solid var(--border);
+    background: var(--bg-editor);
+    pointer-events: none;
+  }
+
+  .zym-mobile-gutter__num {
+    position: absolute;
+    right: 8px;
+    height: var(--editor-line-px);
+    color: var(--ink-muted);
+    font-family: var(--font-code);
+    font-size: var(--gutter-font-size);
+    font-variant-numeric: tabular-nums;
+    line-height: var(--editor-line-px);
+    text-align: right;
+  }
+
+  .zym-mobile-gutter__num[data-active="true"] {
+    color: var(--ink);
+    font-weight: 600;
+  }
+}
+
 /* ==========================================================================
    窄屏：结果以块级 widget 直接插在对应语句块下方
    ========================================================================== */
