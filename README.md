@@ -102,8 +102,8 @@ ZYM_WASM_DIR=/path/to/zym/crates/zym-wasm npm run dev
   版本、压缩前后字节数）写在 `vendor/zym-wasm/build-info.json` 里，便于排查。
 
 因此 CI / 部署环境需要先跑 `npm run build:wasm`（并安装 Rust 工具链），或者由构建流水线
-提供等价的预构建步骤。当前产物的 wasm 经 `wasm-opt -O3` 后约 **4.1 MiB**（4.31 MB），
-未压缩时约 5.1 MiB（5.37 MB）。
+提供等价的预构建步骤。当前产物的 wasm 经 `wasm-opt -O3` 后约 **4.35 MiB**（4.56 MB），
+未压缩时约 5.41 MiB（5.67 MB）。
 
 ## 目录结构
 
@@ -131,8 +131,17 @@ npm test
 
 覆盖：v2.0 Pratt 绑定力与隐式乘法、`E105`–`E107` / `E201`–`E203` / `W201` 静态诊断、
 一等方程 / 矩阵 / 字典 / 词法闭包 / `circuit` 模式，以及 §10 的 T01–T14 端到端验收矩阵
-（T01–T06 直接驱动真实的 `vendor/zym-wasm`，不是 mock）。浏览器冒烟可运行
-`node scripts/e2e-zim-v2.mjs`（需先 `npm run build` 并启动 `vite preview`）。
+（T01–T06 直接驱动真实的 `vendor/zym-wasm`，不是 mock）。
+
+浏览器冒烟（需先 `npm run build` 并启动 `vite preview`）：
+
+```bash
+node scripts/e2e-smoke.mjs     # 7 项 UI 冒烟：实时结果 / 积分 / _ / assume / 电路 / 冲突 / 清空
+node scripts/e2e-zim-v2.mjs    # v2.0 验收会话：方程组、矩阵、闭包、电路与诊断
+```
+
+两个脚本共用 `scripts/sheet-e2e.mjs`——演算本的 DOM 选择器、整页替换输入与
+“第 N 行的结果”等待逻辑都集中在那里；UI 改结构时只需更新该文件。
 
 ## 部署
 
