@@ -1,0 +1,19 @@
+node_modules/
+dist/
+dist-ssr/
+dist-windows/
+packaging/windows-launcher/webroot/
+*.local
+
+# zym-wasm artefacts are built locally from ../zym/crates/zym-wasm
+vendor/zym-wasm/
+.cargo-target/
+.tmp/
+
+# project-local toolchain copies (wasm-bindgen CLI matching the crate pin)
+.tools/
+
+# logs / coverage
+*.log
+coverage/
+.vite/

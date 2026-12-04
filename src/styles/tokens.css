@@ -1,0 +1,230 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   Zym Playground · Design Tokens
+   明快低饱和的原生桌面工具配色：白纸编辑区 + 淡天青结果栏 + 1px 结构线。
+   亮色为默认；暗色只替换颜色值，排版与几何不变。
+   所有组件只消费这里的变量。
+   ========================================================================== */
+
+:root {
+  /* —— 表面：编辑画布 / 结果栏 / 顶底栏 —— */
+  --bg-editor: #FFFFFF;
+  --bg-result: #F4F7FA;
+  --bg-chrome: #F9FBFD;
+  --bg-hover: #EDF2F8;
+  --bg-raised: #FFFFFF;
+
+  /* —— 结构线 —— */
+  --border: #DCE4EE;
+  --border-strong: #C9D4E3;
+
+  /* —— 当前行高亮 —— */
+  --row-active-left: #F2F7FD;
+  --row-active-right: #E7F0FA;
+
+  /* —— 墨色：次级文字不得浅于 #526074 —— */
+  --ink: #1B2332;
+  --ink-muted: #526074;
+  --ink-strong: #141C2B;
+
+  /* —— 强调色（数学模式：静谧湖蓝） —— */
+  --accent: #3366BB;
+  --accent-hover: #2855A3;
+  --accent-soft: #EAF1FB;
+  --accent-ink: #FFFFFF;
+
+  /* —— 电路模式（温润陶橙） —— */
+  --circuit-accent: #C26538;
+  --circuit-hover: #A8532B;
+  --circuit-soft: #FBF0EA;
+
+  /* —— 语法高亮 —— */
+  --syntax-function: #2D5EA8;
+  --syntax-number: #2A7A68;
+  --syntax-constant: #7554A8;
+  --syntax-comment: #5F738A;
+  --syntax-operator: #4B5B70;
+  --syntax-variable: #1B2332;
+  --syntax-string: #2A7A68;
+
+  /* —— 语义色 —— */
+  --danger: #C53B4B;
+  --danger-soft: #FDF2F3;
+  --warning: #A36F18;
+  --warning-soft: #FCF7EB;
+  --success: #2A7A68;
+
+  /* —— 排版 —— */
+  --font-ui: Inter, "PingFang SC", "Noto Sans SC", "Helvetica Neue", sans-serif;
+  --font-code: "JetBrains Mono", "SF Mono", "PingFang SC", monospace;
+  --font-formula: "KaTeX_Main", "Times New Roman", serif;
+  --editor-font-size: 16px;
+  --editor-weight: 500;
+  --editor-line-height: 1.75;
+  --editor-line-px: 28px;
+  --gutter-font-size: 13.5px;
+  --result-font-size: 1.26rem;
+  --sheet-max-width: 1320px;
+  --chrome-height: 46px;
+  --operator-height: 38px;
+
+  /* —— 几何：按钮 / 分段 6px，悬浮菜单 8px —— */
+  --control-radius: 6px;
+  --popover-radius: 8px;
+  --shadow-float:
+    0 12px 32px rgba(27, 35, 50, 0.1), 0 2px 6px rgba(27, 35, 50, 0.06);
+
+  /* —— 动效 —— */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-align: 120ms;
+}
+
+/* ==========================================================================
+   暗色：清透深蓝灰，而不是纯黑。
+   ========================================================================== */
+[data-theme="dark"] {
+  --bg-editor: #171C24;
+  --bg-result: #1D2430;
+  --bg-chrome: #141920;
+  --bg-hover: #232C3A;
+  --bg-raised: #1D2430;
+
+  --border: #2B3544;
+  --border-strong: #3A4658;
+
+  --row-active-left: #1E2733;
+  --row-active-right: #223047;
+
+  --ink: #E7EDF5;
+  --ink-muted: #94A3B8;
+  --ink-strong: #EEF3FA;
+
+  --accent: #689BF2;
+  --accent-hover: #85AFF7;
+  --accent-soft: #1E2C42;
+  --accent-ink: #0E1520;
+
+  --circuit-accent: #E28B5F;
+  --circuit-hover: #F0A27A;
+  --circuit-soft: #33241C;
+
+  --syntax-function: #7FB0F5;
+  --syntax-number: #6FC0AC;
+  --syntax-constant: #B79BE8;
+  --syntax-comment: #8598AD;
+  --syntax-operator: #A8B7C9;
+  --syntax-variable: #E7EDF5;
+  --syntax-string: #6FC0AC;
+
+  --danger: #E8798A;
+  --danger-soft: #35222A;
+  --warning: #D8AA5E;
+  --warning-soft: #332C1D;
+  --success: #6FC0AC;
+
+  --shadow-float:
+    0 14px 36px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+/* —— 模式强调色：整页文档模式只改变这一组 accent —— */
+[data-mode="circuit"] {
+  --accent: var(--circuit-accent);
+  --accent-hover: var(--circuit-hover);
+  --accent-soft: var(--circuit-soft);
+}
+
+[data-theme="dark"][data-mode="circuit"] {
+  --accent: #E28B5F;
+  --accent-hover: #F0A27A;
+  --accent-soft: #33241C;
+  --accent-ink: #1A120D;
+}
+
+html {
+  background-color: var(--bg-editor);
+}
+
+/* ==========================================================================
+   基底
+   ========================================================================== */
+@layer base {
+  body {
+    margin: 0;
+    background-color: var(--bg-editor);
+    color: var(--ink);
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+
+  :focus-visible {
+    outline-color: var(--accent);
+  }
+
+  button {
+    font-family: inherit;
+  }
+}
+
+/* ==========================================================================
+   Tailwind v4 主题映射
+   使用 inline：工具类直接输出 var(...)，[data-mode] 的 accent 覆盖才能
+   在运行时生效。旧类名保留为别名，避免历史组件出现无样式。
+   ========================================================================== */
+@theme inline {
+  /* 颜色 */
+  --color-editor: var(--bg-editor);
+  --color-result: var(--bg-result);
+  --color-chrome: var(--bg-chrome);
+  --color-hover: var(--bg-hover);
+  --color-paper: var(--bg-editor);
+  --color-subtle: var(--bg-chrome);
+  --color-card: var(--bg-raised);
+  --color-ink: var(--ink);
+  --color-muted: var(--ink-muted);
+  --color-ink-secondary: var(--ink-muted);
+  --color-ink-tertiary: var(--ink-muted);
+  --color-line: var(--border);
+  --color-line-faint: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-success: var(--success);
+  --color-circuit: var(--circuit-accent);
+  --color-row-active-left: var(--row-active-left);
+  --color-row-active-right: var(--row-active-right);
+
+  /* 字体 */
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
+  --font-math: var(--font-formula);
+
+  /* 圆角 */
+  --radius-control: var(--control-radius);
+  --radius-popover: var(--popover-radius);
+}
+
+/* ==========================================================================
+   通用工具
+   ========================================================================== */
+@utility ease-spring {
+  transition-timing-function: var(--ease-standard);
+  animation-timing-function: var(--ease-standard);
+}
+
+@utility shadow-float {
+  box-shadow: var(--shadow-float);
+}

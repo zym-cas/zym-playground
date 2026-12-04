@@ -1,0 +1,494 @@
+/* ==========================================================================
+   Zym Playground · Live Sheet Editor
+   16px / 500 / 1.75 的等宽编辑画布，清晰行号槽、当前行高亮、对齐占位块。
+   只消费 src/styles/tokens.css 的变量。
+   ========================================================================== */
+
+:root {
+  /* 候选框固定行高（LiveSheet.tsx 的 COMPLETION_ROW_HEIGHT 必须一致）。 */
+  --zym-row-height: 36px;
+}
+
+.zym-sheet-editor {
+  position: relative;
+  background: var(--bg-editor);
+}
+
+.zym-sheet-editor .cm-editor {
+  height: auto;
+  background: transparent;
+  color: var(--ink);
+}
+
+.zym-sheet-editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+/* 编辑区不自己滚动：整页只有一个外层滚动容器，左右两栏一起移动。 */
+.zym-sheet-editor .cm-scroller {
+  overflow: visible;
+  font-family: var(--font-code);
+  line-height: inherit;
+}
+
+.zym-sheet-editor .cm-content {
+  min-height: 480px;
+  padding: 14px 24px 48px 10px;
+  color: var(--ink);
+  caret-color: var(--accent);
+  font-family: var(--font-code);
+  font-size: var(--editor-font-size);
+  font-weight: var(--editor-weight);
+  line-height: var(--editor-line-height);
+  letter-spacing: -0.005em;
+}
+
+.zym-sheet-editor .cm-line {
+  padding: 0 6px 0 4px;
+}
+
+.zym-sheet-editor .cm-cursor,
+.zym-sheet-editor .cm-dropCursor {
+  border-left: 2px solid var(--accent);
+}
+
+.zym-sheet-editor .cm-selectionLayer .cm-selectionBackground,
+.zym-sheet-editor .cm-content ::selection {
+  background: color-mix(in srgb, var(--accent) 20%, transparent) !important;
+}
+
+/* —— 行号槽：清晰实色 13.5px + 右细线 —— */
+.zym-sheet-editor .cm-gutters {
+  border-right: 1px solid var(--border);
+  background: var(--bg-editor);
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: var(--gutter-font-size);
+  font-variant-numeric: tabular-nums;
+  padding-left: 14px;
+  user-select: none;
+}
+
+.zym-sheet-editor .cm-lineNumbers .cm-gutterElement {
+  min-width: 32px;
+  padding: 0 14px 0 2px;
+  height: var(--editor-line-px);
+  line-height: var(--editor-line-px);
+}
+
+.zym-sheet-editor .cm-gutterElement {
+  color: var(--ink-muted);
+}
+
+/* —— 当前光标行：左侧淡蓝底，右侧由结果面板同步 —— */
+.zym-sheet-editor .cm-activeLine {
+  background: var(--row-active-left);
+  border-radius: 3px;
+}
+
+.zym-sheet-editor .cm-activeLineGutter {
+  background: var(--row-active-left);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.zym-sheet-editor .cm-placeholder {
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+  font-style: normal;
+}
+
+/* ==========================================================================
+   语法高亮
+   ========================================================================== */
+
+.zym-sheet-editor .zym-tok-command {
+  color: var(--syntax-function);
+  font-weight: 700;
+}
+
+.zym-sheet-editor .zym-tok-function {
+  color: var(--syntax-function);
+  font-weight: 600;
+}
+
+.zym-sheet-editor .zym-tok-constant {
+  color: var(--syntax-constant);
+  font-weight: 600;
+}
+
+.zym-sheet-editor .zym-tok-variable {
+  color: var(--syntax-variable);
+}
+
+.zym-sheet-editor .zym-tok-history {
+  color: var(--accent);
+  font-style: italic;
+  font-weight: 600;
+}
+
+.zym-sheet-editor .zym-tok-string {
+  color: var(--syntax-string);
+}
+
+.zym-sheet-editor .zym-tok-number {
+  color: var(--syntax-number);
+  font-variant-numeric: tabular-nums;
+}
+
+.zym-sheet-editor .zym-tok-operator {
+  color: var(--syntax-operator);
+}
+
+.zym-sheet-editor .zym-tok-comment {
+  color: var(--syntax-comment);
+  font-style: italic;
+  font-weight: 400;
+}
+
+.zym-sheet-editor .zym-tok-parallel {
+  color: var(--circuit-accent);
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   诊断：波浪线 + tooltip
+   ========================================================================== */
+
+.zym-sheet-editor .cm-lintRange-error {
+  background-image: none !important;
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: var(--danger);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.zym-sheet-editor .cm-lintRange-warning {
+  background-image: none !important;
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: var(--warning);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.zym-sheet-editor .cm-tooltip {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--popover-radius);
+  background: var(--bg-raised);
+  color: var(--ink);
+  box-shadow: var(--shadow-float);
+  font-family: var(--font-ui);
+}
+
+.zym-sheet-editor .cm-tooltip-lint {
+  max-width: 360px;
+  margin: 0;
+  padding: 8px 10px;
+  list-style: none;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.zym-sheet-editor .cm-diagnostic {
+  padding: 2px 0 2px 8px;
+}
+
+.zym-sheet-editor .cm-diagnostic-error {
+  border-left: 2px solid var(--danger);
+}
+
+.zym-sheet-editor .cm-diagnostic-warning {
+  border-left: 2px solid var(--warning);
+}
+
+/* ==========================================================================
+   对齐占位：右侧结果更高时，在语句块末尾补一段不可聚焦的空白
+   ========================================================================== */
+
+.zym-sheet-spacer {
+  display: block;
+  width: 100%;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* ==========================================================================
+   窄屏：结果以块级 widget 直接插在对应语句块下方
+   ========================================================================== */
+
+.zym-mobile-result {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .zym-mobile-result {
+    display: block;
+    margin: 2px 0 10px 4px;
+    padding: 4px 0 4px 12px;
+    border-left: 2px solid color-mix(in srgb, var(--accent) 40%, transparent);
+    color: var(--ink-strong);
+    font-family: var(--font-formula);
+    font-size: 1.08rem;
+    line-height: 1.5;
+    white-space: normal;
+    overflow-x: auto;
+  }
+
+  /* Reserve room for KaTeX's fraction/denominator overhang inside the
+     horizontally scrollable mobile result block. */
+  .zym-mobile-result__math {
+    padding: 6px 0 8px;
+  }
+
+  .zym-mobile-result__note {
+    color: var(--ink-muted);
+    font-family: var(--font-ui);
+    font-size: 12px;
+  }
+
+  .zym-mobile-result__error {
+    color: var(--danger);
+    font-family: var(--font-ui);
+    font-size: 12px;
+  }
+}
+
+/* ==========================================================================
+   输入法式候选框：贴着光标，不抢焦点
+   ========================================================================== */
+
+.zym-completion {
+  position: absolute;
+  z-index: 60;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--popover-radius);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-float);
+  animation: zymCompletionIn var(--duration-fast) var(--ease-standard);
+}
+
+.zym-completion__list {
+  position: relative;
+  max-height: calc(var(--zym-row-height) * 8);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.zym-completion__highlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--zym-row-height);
+  border-radius: 4px;
+  background: var(--accent-soft);
+  transition: transform var(--duration-fast) var(--ease-standard);
+  will-change: transform;
+  pointer-events: none;
+}
+
+.zym-completion__row {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(64px, max-content) max-content minmax(0, 1fr) minmax(0, 40%);
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--zym-row-height);
+  padding: 0 10px 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font-family: var(--font-ui);
+  cursor: pointer;
+}
+
+.zym-completion__row.is-active .zym-completion__label {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.zym-completion__label {
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zym-completion__signature {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zym-completion__detail {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zym-course-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 16px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.zym-completion__row.is-active .zym-course-tag {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.zym-course-tag.is-empty {
+  visibility: hidden;
+}
+
+/* ==========================================================================
+   签名浮条：贴在编辑区底部的轻量一行
+   ========================================================================== */
+
+.zym-signature {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 5px 14px 5px 16px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-chrome) 94%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: 12px;
+}
+
+.zym-signature__name {
+  flex: none;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.zym-signature__paren,
+.zym-signature__comma {
+  flex: none;
+  color: var(--ink-muted);
+}
+
+.zym-signature__params {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.zym-signature__param {
+  flex: none;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.zym-signature__param:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.zym-signature__param.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.zym-signature__hint {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  padding-left: 12px;
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zym-signature.is-compact .zym-signature__hint {
+  display: none;
+}
+
+.zym-signature .zym-course-tag {
+  flex: none;
+  margin-left: 4px;
+}
+
+/* ==========================================================================
+   关键帧 / 减少动效
+   ========================================================================== */
+
+@keyframes zymCompletionIn {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zym-completion {
+    animation: none;
+  }
+
+  .zym-completion__highlight {
+    transition: none;
+  }
+}

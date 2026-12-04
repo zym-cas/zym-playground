@@ -1,0 +1,546 @@
+/* ==========================================================================
+   Zym Playground · Workbench layout + result column
+   三段式：46px 顶栏 / 左右对照画布 / 38px 快捷算符条。
+   ========================================================================== */
+
+.zym-app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg-editor);
+  color: var(--ink);
+}
+
+/* 唯一的纵向滚动容器：左右两栏一起滚动。 */
+.zym-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.zym-scroll::-webkit-scrollbar {
+  width: 11px;
+}
+
+.zym-scroll::-webkit-scrollbar-thumb {
+  border: 3px solid var(--bg-editor);
+  border-radius: 6px;
+  background: var(--border-strong);
+}
+
+.zym-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.zym-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--sheet-max-width);
+  min-height: 100%;
+  margin: 0 auto;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+}
+
+.zym-sheet__body {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: var(--split, 56%) 5px minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.zym-sheet__left {
+  min-width: 0;
+  background: var(--bg-editor);
+}
+
+/* 5px 的抓取区，中间只画 1px 结构线：视觉干净，鼠标也好抓。 */
+.zym-sheet__divider {
+  position: relative;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.zym-sheet__divider::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 1px;
+  background: var(--border);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    width var(--duration-fast) var(--ease-standard),
+    left var(--duration-fast) var(--ease-standard);
+}
+
+.zym-sheet__divider:hover::before,
+.zym-sheet__divider:active::before {
+  left: 1px;
+  width: 3px;
+  background: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+body.zym-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.zym-sheet__right {
+  position: relative;
+  min-width: 0;
+  background: var(--bg-result);
+}
+
+.zym-result-layer {
+  position: relative;
+  min-height: 100%;
+}
+
+/* —— 结果行：绝对定位到左侧对应行的 top —— */
+.zym-result-block {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  padding: 0 12px 0 18px;
+  /* Position follows the source line synchronously; a `top` transition made
+     tall results slide/jump after line inserts and wrapping. */
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.zym-result-block[data-active="true"] {
+  background: var(--row-active-right);
+}
+
+.zym-result-content {
+  min-width: 0;
+}
+
+.zym-result-math {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0;
+  color: var(--ink-strong);
+  font-size: var(--result-font-size);
+  line-height: var(--editor-line-px);
+  scrollbar-width: thin;
+  cursor: copy;
+}
+
+.zym-result-math .katex {
+  font-size: 1em;
+  color: var(--ink-strong);
+}
+
+.zym-result-math .katex-display {
+  margin: 0;
+  text-align: left;
+}
+
+.zym-result-math .katex-display > .katex {
+  text-align: left;
+}
+
+.zym-result-note {
+  margin: 0;
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  line-height: var(--editor-line-px);
+}
+
+.zym-result-error {
+  display: block;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  margin: 3px 0 2px;
+  padding: 1px 8px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zym-result-lazy {
+  margin: 2px 0 0;
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.zym-result-fallback {
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: 13px;
+  line-height: var(--editor-line-px);
+}
+
+/* —— 行尾极简动作：默认透明，hover 时浮现 —— */
+.zym-result-actions {
+  position: absolute;
+  top: 1px;
+  right: 8px;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+  display: flex;
+  gap: 1px;
+  padding: 1px;
+  border-radius: var(--control-radius);
+  background: color-mix(in srgb, var(--bg-result) 86%, transparent);
+  backdrop-filter: blur(3px);
+}
+
+.zym-result-block:hover .zym-result-actions,
+.zym-result-block:focus-within .zym-result-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .zym-result-actions {
+    opacity: 1;
+  }
+}
+
+.zym-result-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.zym-result-action:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.zym-result-action svg {
+  width: 14px;
+  height: 14px;
+}
+
+.zym-copy-toast {
+  position: absolute;
+  top: 0;
+  right: 10px;
+  z-index: 2;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--ink);
+  color: var(--bg-editor);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  animation: zymToastIn 140ms var(--ease-standard);
+  pointer-events: none;
+}
+
+@keyframes zymToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ==========================================================================
+   顶栏 / 快捷算符条
+   ========================================================================== */
+
+.zym-chrome {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--chrome-height);
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-chrome);
+}
+
+.zym-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.zym-brand-word {
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.zym-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.zym-tool-btn:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.zym-tool-btn[data-active="true"] {
+  border-color: var(--border);
+  background: var(--bg-editor);
+  color: var(--ink);
+}
+
+.zym-tool-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.zym-mode-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border-radius: var(--control-radius);
+  background: var(--bg-hover);
+}
+
+.zym-mode-switch button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.zym-mode-switch button[data-active="true"] {
+  border-color: var(--border);
+  background: var(--bg-editor);
+  color: var(--ink);
+}
+
+.zym-mode-switch button[data-active="true"][data-mode="circuit"] {
+  color: var(--circuit-accent);
+}
+
+.zym-mode-switch svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* —— 下拉菜单 —— */
+.zym-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 80;
+  width: 286px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--popover-radius);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-float);
+  animation: zymToastIn 140ms var(--ease-standard);
+}
+
+.zym-menu__item {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.zym-menu__item:hover,
+.zym-menu__item:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.zym-menu__title {
+  display: block;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.zym-menu__desc {
+  display: block;
+  margin-top: 1px;
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+/* —— 底部算符条 —— */
+.zym-operator {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--operator-height);
+  padding: 0 14px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-chrome);
+}
+
+.zym-op-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.zym-op-btn:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.zym-op-btn:active {
+  transform: translateY(0.5px);
+}
+
+.zym-mobile-result .katex-display {
+  margin: 0;
+  text-align: left;
+}
+
+.zym-mobile-result .katex-display > .katex {
+  text-align: left;
+}
+
+.zym-op-btn[data-circuit="true"][data-mode-active="true"] {
+  border-color: color-mix(in srgb, var(--circuit-accent) 45%, transparent);
+  background: var(--circuit-soft);
+  color: var(--circuit-accent);
+}
+
+.zym-op-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--border);
+}
+
+/* ==========================================================================
+   窄屏：隐藏右侧结果栏，结果由编辑器内的块级 widget 呈现
+   ========================================================================== */
+
+@media (max-width: 767px) {
+  .zym-sheet {
+    border-left: 0;
+    border-right: 0;
+  }
+
+  .zym-sheet__body {
+    display: block;
+  }
+
+  .zym-sheet__left {
+    width: 100%;
+  }
+
+  .zym-sheet__divider,
+  .zym-sheet__right {
+    display: none;
+  }
+
+  .zym-operator {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .zym-operator::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zym-result-block {
+    transition: none;
+  }
+
+  .zym-menu,
+  .zym-copy-toast {
+    animation: none;
+  }
+}
