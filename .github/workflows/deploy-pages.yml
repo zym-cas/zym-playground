@@ -18,6 +18,7 @@ env:
   ZYM_REPO: zym-cas/zym
   ZYM_REF: main
   WASM_BINDGEN_VERSION: 0.2.130
+  BINARYEN_VERSION: version_134.a
 
 jobs:
   build:
@@ -52,6 +53,15 @@ jobs:
           curl -fsSL "$url" | tar -xz -C "$RUNNER_TEMP/wasm-bindgen" --strip-components=1
           echo "ZYM_WASM_BINDGEN=$RUNNER_TEMP/wasm-bindgen/wasm-bindgen" >> "$GITHUB_ENV"
           "$RUNNER_TEMP/wasm-bindgen/wasm-bindgen" --version
+
+      # Optional in the build script, but keeps the deployed wasm ~20% smaller.
+      - name: Install wasm-opt (Binaryen)
+        run: |
+          url="https://github.com/WebAssembly/binaryen/releases/download/${BINARYEN_VERSION}/binaryen-${BINARYEN_VERSION}-x86_64-linux.tar.gz"
+          mkdir -p "$RUNNER_TEMP/binaryen"
+          curl -fsSL "$url" | tar -xz -C "$RUNNER_TEMP/binaryen" --strip-components=1
+          echo "ZYM_WASM_OPT=$RUNNER_TEMP/binaryen/bin/wasm-opt" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/binaryen/bin/wasm-opt" --version
 
       - uses: actions/cache@v6
         with:

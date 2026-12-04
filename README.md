@@ -102,7 +102,8 @@ ZYM_WASM_DIR=/path/to/zym/crates/zym-wasm npm run dev
   版本、压缩前后字节数）写在 `vendor/zym-wasm/build-info.json` 里，便于排查。
 
 因此 CI / 部署环境需要先跑 `npm run build:wasm`（并安装 Rust 工具链），或者由构建流水线
-提供等价的预构建步骤。当前产物的 wasm 经 `wasm-opt -O3` 后约 **3.9 MiB**，未压缩时约 4.8 MiB。
+提供等价的预构建步骤。当前产物的 wasm 经 `wasm-opt -O3` 后约 **4.1 MiB**（4.31 MB），
+未压缩时约 5.1 MiB（5.37 MB）。
 
 ## 目录结构
 
@@ -160,7 +161,7 @@ npm test
 推送到 `main` 后，`.github/workflows/deploy-pages.yml` 会自动：
 
 1. 浅克隆 [`zym-cas/zym`](https://github.com/zym-cas/zym)，用 `wasm-bindgen` 0.2.130
-   构建 `vendor/zym-wasm/`；
+   构建 `vendor/zym-wasm/`，再用 Binaryen 的 `wasm-opt -O3` 压缩 wasm；
 2. 以 `ZYM_BASE=/zym-playground/` 运行 `npm run build`；
 3. 通过 `actions/upload-pages-artifact` → `actions/deploy-pages` 发布 `dist/`。
 
