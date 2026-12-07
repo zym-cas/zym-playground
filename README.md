@@ -102,8 +102,8 @@ ZYM_WASM_DIR=/path/to/zym/crates/zym-wasm npm run dev
   版本、压缩前后字节数）写在 `vendor/zym-wasm/build-info.json` 里，便于排查。
 
 因此 CI / 部署环境需要先跑 `npm run build:wasm`（并安装 Rust 工具链），或者由构建流水线
-提供等价的预构建步骤。当前产物的 wasm 经 `wasm-opt -O3` 后约 **4.96 MiB**（5.20 MB），
-未压缩时约 6.13 MiB（6.43 MB）。
+提供等价的预构建步骤。当前产物的 wasm 经 `wasm-opt -O3` 后约 **5.13 MiB**（5.38 MB），
+未压缩时约 6.33 MiB（6.64 MB）。
 
 ## 目录结构
 
