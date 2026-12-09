@@ -23,6 +23,8 @@ export interface SignatureHint {
   display: string;
   /** 参数列表；顺序即 Tab 跳转顺序。 */
   params: readonly RegistryParam[];
+  /** 选中签名在注册表 `signatures` 中的下标；未知函数为 undefined。 */
+  signatureIndex?: number;
   /** 当前参数位（0-based）；-1 表示光标在括号外。 */
   activeParam: number;
   /** 课程标签，用于签名条着色；无课程为 null。 */

@@ -23,11 +23,19 @@ import Sheet, { type SheetHandle } from "./components/Sheet";
 import TopBar from "./components/TopBar";
 import { createEngineClient } from "./engine/workerClient";
 import { SHEET_EXAMPLES, STARTER_SHEET } from "./examples.ts";
+import { exampleSource, starterSheet } from "./i18n/content";
+import { t as translate } from "./i18n";
+import { useI18n } from "./i18n/I18nProvider";
 import { splitDocument } from "./lang/docBlocks";
 import { COURSE_TAGS, REGISTRY } from "./lang/registry";
 import { buildInsertTemplate } from "./editor/completionSource";
-import type { EngineClient, EngineClientStatus } from "./engine/clientTypes";
+import type {
+  EngineClient,
+  EngineClientStatus,
+  SamplePlotOptions,
+} from "./engine/clientTypes";
 import type { EvalDocumentResult } from "./engine/clientTypes";
+import type { PlotSamplePayload } from "./lang/types";
 import type { ReplMode } from "./lang/ast";
 import type { Diagnostic } from "./lang/span";
 import type { RegistryEntry } from "./lang/registry";
@@ -61,7 +69,7 @@ function readDoc(): string {
   } catch {
     // Ignore unavailable storage.
   }
-  return STARTER_SHEET;
+  return starterSheet(STARTER_SHEET);
 }
 
 function readMode(): ReplMode {
@@ -90,7 +98,7 @@ function asDiagnostic(error: unknown): Diagnostic {
     message:
       error instanceof Error && error.message
         ? error.message
-        : "引擎暂时没有响应，请稍后再试。",
+        : translate("app.engineUnavailable"),
   };
 }
 
@@ -184,6 +192,7 @@ function applyLineShift(
 }
 
 export function App() {
+  const { t, locale } = useI18n();
   const [doc, setDoc] = useState<string>(readDoc);
   const [mode, setMode] = useState<ReplMode>(readMode);
   const [theme, setTheme] = useState<Theme>(readTheme);
@@ -225,6 +234,7 @@ export function App() {
     }
 
     clientRef.current = engine;
+    engine.setLocale(locale);
     unsubscribe = engine.subscribe((next) => {
       if (!disposed) setStatus(next);
     });
@@ -244,6 +254,11 @@ export function App() {
       engine.dispose();
     };
   }, []);
+
+  // ── language → Worker ────────────────────────────────────────────────────
+  useEffect(() => {
+    clientRef.current?.setLocale(locale);
+  }, [locale]);
 
   // ── theme ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -311,7 +326,7 @@ export function App() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [doc, mode, status.lifecycle, composing]);
+  }, [doc, mode, status.lifecycle, composing, locale]);
 
   // ── keyboard: Ctrl/⌘+K opens the syntax drawer ───────────────────────────
   useEffect(() => {
@@ -392,7 +407,7 @@ export function App() {
     setMode(example.mode);
     setResult(null);
     setBlocks([]);
-    setDoc(example.source);
+    setDoc(exampleSource(example));
     setActiveLine(1);
     window.setTimeout(() => sheetRef.current?.focus(), 0);
   }, []);
@@ -400,6 +415,22 @@ export function App() {
   const handleInsert = useCallback((template: string) => {
     sheetRef.current?.insertSnippet(template);
   }, []);
+
+  /**
+   * Stable interaction callback for plot cards. It deliberately bypasses the
+   * document-evaluation chain: a slider drag only re-samples the pre-compiled
+   * kernel inside the Worker.
+   */
+  const handleSamplePlot = useCallback(
+    (plotId: string, options: SamplePlotOptions): Promise<PlotSamplePayload> => {
+      const engine = clientRef.current;
+      if (engine === null) {
+        return Promise.reject(new Error(translate("app.engineUnavailable")));
+      }
+      return engine.samplePlot(plotId, options);
+    },
+    [],
+  );
 
   const toggleDrawer = useCallback((tab: DrawerTab | null) => {
     setDrawer((previous) => (tab === null ? null : previous === tab ? null : tab));
@@ -438,13 +469,13 @@ export function App() {
           className="border-b border-line bg-danger-soft px-4 py-1.5 text-[12.5px] leading-relaxed text-danger"
         >
           {engineError.message}
-          {status.lifecycle === "recovering" ? "（正在重建引擎…）" : null}
+          {status.lifecycle === "recovering" ? t("app.recovering") : null}
         </div>
       ) : null}
 
       <div className="zym-scroll">
-        <main className="zym-sheet" aria-label="Zym 演算纸">
-          <h1 className="sr-only">Zym 演算纸 · 左边写算式，右边实时出结果</h1>
+        <main className="zym-sheet" aria-label={t("app.sheetAria")}>
+          <h1 className="sr-only">{t("app.sheetHeading")}</h1>
           <Sheet
             ref={sheetRef}
             source={doc}
@@ -458,6 +489,7 @@ export function App() {
             onActiveLineChange={setActiveLine}
             composing={composing}
             onComposingChange={setComposing}
+            samplePlot={handleSamplePlot}
             autoFocus={autoFocus}
           />
         </main>

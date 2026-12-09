@@ -5,6 +5,7 @@
 
 import type { ReplMode } from "../lang/ast.ts";
 import type { Diagnostic } from "../lang/span.ts";
+import type { PlotSamplePayload } from "../lang/types.ts";
 import type {
   DocumentAssumptionSnapshot,
   EngineInfo,
@@ -64,6 +65,14 @@ export interface EvalDocumentOptions {
   readonly timeoutMs?: number;
 }
 
+/** One interaction-frame resample request for a compiled plot. */
+export interface SamplePlotOptions {
+  readonly domain: readonly [number, number];
+  readonly params: Readonly<Record<string, number>>;
+  readonly points?: number;
+  readonly signal?: AbortSignal;
+}
+
 export interface EvalDocumentResult {
   readonly blocks: readonly DocBlockResult[];
   readonly vars: VarsSnapshot;
@@ -101,10 +110,17 @@ export interface EngineClient {
     mode: ReplMode,
     options?: EvalDocumentOptions,
   ): Promise<EvalDocumentResult>;
+  /**
+   * Resamples one live plot through the JIT fast channel. This never triggers
+   * a document evaluation and is safe to call every animation frame.
+   */
+  samplePlot(plotId: string, options: SamplePlotOptions): Promise<PlotSamplePayload>;
   /** Pure local preview; never touches the Worker. */
   preview(line: string, options?: PreviewOptions): Promise<PreviewResult>;
   reset(mode?: ReplMode): Promise<ResetResult>;
   setMode(mode?: ReplMode): Promise<SetModeResult>;
+  /** Switches the Worker-side diagnostic locale (fire-and-forget). */
+  setLocale(locale: string): void;
   getVars(): Promise<VarsSnapshot>;
   subscribe(listener: EngineStatusListener): () => void;
   dispose(): void;

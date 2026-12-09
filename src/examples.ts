@@ -61,6 +61,28 @@ det(A)
 charpoly(A, lam)`,
   },
   {
+    id: "plot3d",
+    title: "3D 曲面、极坐标与等高线",
+    description: "波动曲面、玫瑰线与鞍面等高线，全部实时调参",
+    mode: "math",
+    source: `# 3D 曲面：波动曲面，拖动 t 实时变形
+plot3d(sin(sqrt(x^2 + y^2) - t), x, -6, 6, y, -6, 6, {t: 0})
+# 极坐标：玫瑰线与参考圆
+polar([1 + a*cos(3*theta), 1.5], theta, 0, 2*pi, {a: 0.6})
+# 等高线：鞍面
+contour(x^2 - y^2 + a*x*y, x, -5, 5, y, -5, 5, {a: 0.3})`,
+  },
+  {
+    id: "plot",
+    title: "函数图像与交互调参",
+    description: "多曲线叠加、自由参数滑块与实时缩放",
+    mode: "math",
+    source: `# 函数图像：拖动下方滑块，曲线与导数实时联动
+plot([a * exp(-b*x) * sin(w*x), a * exp(-b*x)], x, 0, 15, {a: 1, b: 0.25, w: 3})
+diff(a * exp(-b*x) * sin(w*x), x)
+plot([a * exp(-b*x) * sin(w*x), diff(a * exp(-b*x) * sin(w*x), x)], x, 0, 15, {a: 1, b: 0.25, w: 3})`,
+  },
+  {
     id: "circuit",
     title: "电路并联与阻抗化简",
     description: "R1 || R2、并联折叠与展开",
@@ -70,7 +92,10 @@ R1 = 10
 R2 = 20
 R1*R2/(R1 + R2)
 a || b
-expand_parallel((a || b) || c)`,
+expand_parallel((a || b) || c)
+del R1, R2
+H = 1/(1 + s*(R1*R2/(R1 + R2))*C)
+bode(H, s, 10, 1e6, {R1: 1000, R2: 2000, C: 1e-7})`,
   },
 ];
 

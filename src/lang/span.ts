@@ -29,10 +29,15 @@ export interface Diagnostic {
   readonly severity: DiagnosticSeverity;
   readonly code: string;
   readonly span: Span;
-  /** Student-facing Chinese message. */
+  /** Student-facing message in the active UI locale. */
   readonly message: string;
   /** Optional actionable hint shown under the message. */
   readonly hint?: string;
+  /**
+   * Marks a transport-level failure that is worth retrying (timeout / worker
+   * interruption). Language-independent, so recovery never greps the message.
+   */
+  readonly transient?: boolean;
 }
 
 /** A diagnostic plus a thrown-error carrier used inside the evaluator. */

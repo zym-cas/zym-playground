@@ -11,6 +11,7 @@ import {
   lookupBuiltin,
   type RegistryEntry,
 } from "./registry.ts";
+import { t } from "../i18n";
 import type { Diagnostic } from "./span.ts";
 import { diagnostic } from "./span.ts";
 import { signatureArity } from "./coercion.ts";
@@ -44,7 +45,7 @@ function arityText(entry: RegistryEntry): string {
     max = Math.max(max, range.max);
   }
   if (min === max) return `${min}`;
-  if (max === Number.POSITIVE_INFINITY) return `至少 ${min}`;
+  if (max === Number.POSITIVE_INFINITY) return t("common.atLeast", { min });
   return `${min}–${max}`;
 }
 
@@ -78,19 +79,19 @@ class Analyzer {
     const entry = lookupBuiltin(name);
     const kind =
       entry === undefined
-        ? "保留名"
+        ? t("analyzer.kind.reserved")
         : entry.namespace === "function"
-          ? "内置函数"
+          ? t("analyzer.kind.builtinFunction")
           : entry.namespace === "constant"
-            ? "内置常量"
-            : "关键字";
+            ? t("analyzer.kind.builtinConstant")
+            : t("analyzer.kind.keyword");
     this.push(
       diagnostic(
         "static",
         "E201",
         span,
-        `${name} 是${kind}，不能作为变量名赋值`,
-        "如确实需要同名符号，请使用反引号转义，例如 `i`。",
+        t("analyzer.cannotAssign", { name, kind }),
+        t("analyzer.cannotAssignHint"),
       ),
     );
   }
@@ -110,8 +111,8 @@ class Analyzer {
                 "static",
                 "E203",
                 param.span,
-                `参数 “${param.name}” 与函数名相同`,
-                "请换一个参数名，避免遮蔽函数自身。",
+                t("analyzer.paramShadowsFunction", { param: param.name }),
+                t("analyzer.paramShadowsFunctionHint"),
               ),
             );
           }
@@ -134,8 +135,8 @@ class Analyzer {
                 "static",
                 "E201",
                 name.span,
-                `${name.name} 是内置名字，不能作为普通变量删除 / 撤销`,
-                "该名字属于保留命名空间。",
+                t("analyzer.reservedDelete", { name: name.name }),
+                t("analyzer.reservedNamespaceHint"),
               ),
             );
           }
@@ -149,8 +150,8 @@ class Analyzer {
                 "static",
                 "E201",
                 item.symbol.span,
-                `${item.symbol.name} 是内置名字，不能作为假设符号`,
-                "请改用自由符号名。",
+                t("analyzer.reservedAssume", { name: item.symbol.name }),
+                t("analyzer.reservedAssumeHint"),
               ),
             );
           }
@@ -162,8 +163,8 @@ class Analyzer {
                     "static",
                     "E203",
                     predicate.span,
-                    `未知假设谓词 “${predicate.name}”`,
-                    `可用谓词：${[...PREDICATES].join(" / ")}。`,
+                    t("analyzer.unknownPredicate", { predicate: predicate.name }),
+                    t("analyzer.availablePredicates", { predicates: [...PREDICATES].join(" / ") }),
                   ),
                 );
               }
@@ -196,8 +197,14 @@ class Analyzer {
                 "static",
                 "E202",
                 expr.span,
-                `${expr.name} 是${entry.namespace === "function" ? "函数" : "关键字"}而非符号`,
-                `是否想写 ${expr.name}(...)?`,
+                t("analyzer.builtinNotSymbol", {
+                  name: expr.name,
+                  kind:
+                    entry.namespace === "function"
+                      ? t("analyzer.kind.function")
+                      : t("analyzer.kind.keyword"),
+                }),
+                t("analyzer.builtinNotSymbolHint", { name: expr.name }),
               ),
             );
           }
@@ -228,8 +235,14 @@ class Analyzer {
                 "static",
                 "E202",
                 expr.callee.span,
-                `${name} 是${entry.namespace === "constant" ? "常量" : "关键字"}，不是可调用函数`,
-                `请检查 ${name}(...) 的写法。`,
+                t("analyzer.notCallable", {
+                  name,
+                  kind:
+                    entry.namespace === "constant"
+                      ? t("analyzer.kind.constant")
+                      : t("analyzer.kind.keyword"),
+                }),
+                t("analyzer.notCallableHint", { name }),
               ),
             );
           } else if (!acceptsArity(entry, expr.args.length)) {
@@ -238,8 +251,14 @@ class Analyzer {
                 "static",
                 "E203",
                 expr.callee.span,
-                `${name} 期望 ${arityText(entry)} 个参数，但收到 ${expr.args.length} 个`,
-                `签名：${entry.signatures.map((signature) => signature.display).join("；")}`,
+                t("analyzer.wrongArity", {
+                  name,
+                  expected: arityText(entry),
+                  actual: expr.args.length,
+                }),
+                t("analyzer.signatureHint", {
+                  signatures: entry.signatures.map((signature) => signature.display).join("；"),
+                }),
               ),
             );
           }
@@ -251,8 +270,15 @@ class Analyzer {
                 "static",
                 "E203",
                 expr.callee.span,
-                `${name} 期望 ${user.arity} 个参数，但收到 ${expr.args.length} 个`,
-                `函数 ${name} 定义为 ${name}(${Array.from({ length: user.arity }, (_, index) => `t${index + 1}`).join(", ")})。`,
+                t("analyzer.wrongArity", {
+                  name,
+                  expected: user.arity,
+                  actual: expr.args.length,
+                }),
+                t("analyzer.userFunctionSignature", {
+                  name,
+                  signature: `${name}(${Array.from({ length: user.arity }, (_, index) => `t${index + 1}`).join(", ")})`,
+                }),
               ),
             );
           } else if (!expr.callee.escaped && user === undefined) {
@@ -261,8 +287,8 @@ class Analyzer {
                 "static",
                 "W201",
                 expr.callee.span,
-                `${name} 不是已知函数；若表示乘法请写 ${name} * (...)`,
-                `若想定义函数，请写 ${name}(t) = ...；若为内置函数，请检查拼写。`,
+                t("analyzer.unknownFunction", { name }),
+                t("analyzer.unknownFunctionHint", { name }),
               ),
             );
           }

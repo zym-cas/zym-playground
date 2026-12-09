@@ -18,6 +18,8 @@ import type {
   ReplayResponse,
   RequestErrorResponse,
   ResetResponse,
+  SamplePlotRequest,
+  SamplePlotResponse,
   SetModeResponse,
   SnapshotResponse,
   VarSnapshotEntry,
@@ -34,12 +36,13 @@ import { parse } from "../lang/parser.ts";
 import { analyze } from "../lang/analyzer.ts";
 import { Evaluator } from "../lang/evaluator.ts";
 import { formatValue } from "../lang/format.ts";
+import { setLocale as setI18nLocale, t } from "../i18n";
 import type { Diagnostic } from "../lang/span.ts";
 import type { ReplMode } from "../lang/ast.ts";
-import type { ZymValue } from "../lang/types.ts";
+import type { PlotSamplePayload, ZymValue } from "../lang/types.ts";
 
 interface WorkerScope {
-  postMessage(message: unknown): void;
+  postMessage(message: unknown, transfer?: Transferable[]): void;
   addEventListener(
     type: "message",
     listener: (event: MessageEvent<MainToWorkerMessage>) => void,
@@ -105,7 +108,7 @@ function fatal(error: unknown): void {
     error: diagnostic(
       "engine",
       "E503",
-      "引擎 Worker 发生不可恢复的错误，请刷新页面。",
+      t("worker.fatal"),
       detail,
     ),
   });
@@ -149,7 +152,54 @@ function wireValue(value: ZymValue, port: ZymAdapter, mode: ReplMode): WireValue
       return { ...base, value: value.value };
     case "unit":
       return base;
+    case "plot":
+      return { ...base, name: value.varName };
   }
+}
+
+/** Zero-copy buffers for every payload layout. */
+function plotTransferables(payload: PlotSamplePayload | null): Transferable[] {
+  if (payload === null) return [];
+  switch (payload.plotType) {
+    case "cartesian":
+    case "bode":
+      return [
+        payload.x.buffer as ArrayBuffer,
+        ...payload.curves.map((curve) => curve.buffer as ArrayBuffer),
+        ...(payload.plotType === "bode"
+          ? payload.phase.map((phase) => phase.buffer as ArrayBuffer)
+          : []),
+      ];
+    case "surface3d":
+    case "contour":
+      return [
+        payload.xs.buffer as ArrayBuffer,
+        payload.ys.buffer as ArrayBuffer,
+        payload.zFlat.buffer as ArrayBuffer,
+      ];
+    case "polar":
+      return [
+        payload.theta.buffer as ArrayBuffer,
+        ...payload.rs.map((curve) => curve.buffer as ArrayBuffer),
+      ];
+  }
+}
+
+function diagnosticOf(error: unknown): Diagnostic {
+  if (
+    error !== null &&
+    typeof error === "object" &&
+    "diagnostic" in error &&
+    typeof (error as { diagnostic: Diagnostic }).diagnostic === "object"
+  ) {
+    return (error as { diagnostic: Diagnostic }).diagnostic;
+  }
+  return diagnostic(
+    "engine",
+    "E503",
+    t("worker.plotSampleFailed"),
+    error instanceof Error ? error.message : String(error),
+  );
 }
 
 function snapshot(port: ZymAdapter, session: Evaluator): VarsSnapshot {
@@ -211,13 +261,13 @@ function wireOutcome(report: ReturnType<Evaluator["evaluate"]>, port: ZymAdapter
       return {
         status: "assumption",
         changes: outcome.changes,
-        note: outcome.unit.note ?? "已记录假设",
+        note: outcome.unit.note ?? t("worker.note.assumption"),
       };
     case "meta":
       return {
         status: "meta",
         meta: outcome.meta,
-        note: outcome.unit.note ?? "已更新会话状态",
+        note: outcome.unit.note ?? t("worker.note.meta"),
       };
     case "empty":
       return { status: "empty" };
@@ -275,7 +325,7 @@ function evaluateLine(
         : diagnostic(
             "engine",
             "E503",
-            "求值被底层引擎拒绝",
+            t("worker.evaluationRejected"),
             error instanceof Error ? error.message : String(error),
           );
     return {
@@ -288,6 +338,7 @@ function evaluateLine(
 }
 
 async function handleInit(message: InitRequest): Promise<void> {
+  setI18nLocale(message.locale ?? "zh-CN");
   if (message.protocolVersion !== PROTOCOL_VERSION) {
     post(
       requestError(
@@ -295,7 +346,10 @@ async function handleInit(message: InitRequest): Promise<void> {
         diagnostic(
           "syntax",
           "E104",
-          `协议版本不匹配（主线程 ${message.protocolVersion}，Worker ${PROTOCOL_VERSION}）。`,
+          t("worker.protocolMismatch", {
+            host: message.protocolVersion,
+            worker: PROTOCOL_VERSION,
+          }),
         ),
       ),
     );
@@ -326,7 +380,7 @@ function handleEval(
   seq: number,
 ): EvalLineResponse | RequestErrorResponse {
   if (adapter === null || evaluator === null) {
-    return requestError(requestId, diagnostic("engine", "E503", "引擎尚未初始化"));
+    return requestError(requestId, diagnostic("engine", "E503", t("worker.notInitialized")));
   }
   const result = evaluateLine(line, seq);
   return {
@@ -351,7 +405,7 @@ function handleEvalDocument(
   mode: ReplMode,
 ): EvalDocumentResponse | RequestErrorResponse {
   if (adapter === null) {
-    return requestError(requestId, diagnostic("engine", "E503", "引擎尚未初始化"));
+    return requestError(requestId, diagnostic("engine", "E503", t("worker.notInitialized")));
   }
   try {
     const report = evaluateDocument(adapter, source, mode);
@@ -375,7 +429,7 @@ function handleEvalDocument(
       diagnostic(
         "engine",
         "E503",
-        "整页求值失败",
+        t("worker.documentFailed"),
         error instanceof Error ? error.message : String(error),
       ),
     );
@@ -384,7 +438,7 @@ function handleEvalDocument(
 
 function handleSetMode(requestId: number, mode: ReplMode): SetModeResponse | RequestErrorResponse {
   if (adapter === null || evaluator === null) {
-    return requestError(requestId, diagnostic("engine", "E503", "引擎尚未初始化"));
+    return requestError(requestId, diagnostic("engine", "E503", t("worker.notInitialized")));
   }
   adapter.setMode(mode);
   return {
@@ -397,7 +451,7 @@ function handleSetMode(requestId: number, mode: ReplMode): SetModeResponse | Req
 
 function handleReset(requestId: number, mode: ReplMode): ResetResponse | RequestErrorResponse {
   if (adapter === null || evaluator === null) {
-    return requestError(requestId, diagnostic("engine", "E503", "引擎尚未初始化"));
+    return requestError(requestId, diagnostic("engine", "E503", t("worker.notInitialized")));
   }
   const start = now();
   adapter.setMode(mode);
@@ -411,9 +465,41 @@ function handleReset(requestId: number, mode: ReplMode): ResetResponse | Request
   };
 }
 
+/** Zero-recompile resample of a compiled plot; never touches the document. */
+function handleSamplePlot(request: SamplePlotRequest): SamplePlotResponse {
+  if (adapter === null) {
+    return {
+      type: "sample-plot",
+      requestId: request.requestId,
+      payload: null,
+      error: diagnostic("engine", "E503", t("worker.notInitialized")),
+    };
+  }
+  try {
+    return {
+      type: "sample-plot",
+      requestId: request.requestId,
+      payload: adapter.samplePlot({
+        plotId: request.plotId,
+        domain: request.domain,
+        params: request.params,
+        ...(request.points === undefined ? {} : { points: request.points }),
+      }),
+      error: null,
+    };
+  } catch (error) {
+    return {
+      type: "sample-plot",
+      requestId: request.requestId,
+      payload: null,
+      error: diagnosticOf(error),
+    };
+  }
+}
+
 function handleSnapshot(requestId: number): SnapshotResponse | RequestErrorResponse {
   if (adapter === null || evaluator === null) {
-    return requestError(requestId, diagnostic("engine", "E503", "引擎尚未初始化"));
+    return requestError(requestId, diagnostic("engine", "E503", t("worker.notInitialized")));
   }
   return { type: "snapshot", requestId, vars: snapshot(adapter, evaluator) };
 }
@@ -425,7 +511,7 @@ function handleReplay(
   _upToSeq: number,
 ): ReplayResponse | RequestErrorResponse {
   if (adapter === null || evaluator === null) {
-    return requestError(requestId, diagnostic("engine", "E503", "引擎尚未初始化"));
+    return requestError(requestId, diagnostic("engine", "E503", t("worker.notInitialized")));
   }
   const start = now();
   let replayed = 0;
@@ -470,6 +556,9 @@ scope.addEventListener("message", (event) => {
       case "init":
         void handleInit(message);
         return;
+      case "set-locale":
+        setI18nLocale(message.locale);
+        return;
       case "eval":
         post(handleEval(message.requestId, message.line, message.seq));
         return;
@@ -488,11 +577,16 @@ scope.addEventListener("message", (event) => {
       case "replay":
         post(handleReplay(message.requestId, message.mode, message.steps, message.upToSeq));
         return;
+      case "sample-plot": {
+        const response = handleSamplePlot(message);
+        scope.postMessage(response, plotTransferables(response.payload));
+        return;
+      }
       default:
         post(
           requestError(
             (message as { requestId?: number }).requestId ?? 0,
-            diagnostic("syntax", "E104", "未知的 Worker 请求"),
+            diagnostic("syntax", "E104", t("worker.unknownRequest")),
           ),
         );
     }

@@ -23,6 +23,12 @@
  *   ZYM_WASM_BINDGEN   wasm-bindgen binary
  *   ZYM_WASM_OPT       wasm-opt binary ("none" to skip optimisation)
  *   ZYM_SKIP_WASM_OPT=1 skip wasm-opt even when installed
+ *   ZYM_WASM_SIMD=1     build with wasm32 `simd128` (default: off)
+ *
+ * `simd128` is off by default: the vendored baseline build runs in every
+ * WebAssembly engine, while `-C target-feature=+simd128` requires a modern
+ * Chromium / Firefox / Safari 16.4+. Enabling it lets the Zym micro-JIT emit
+ * SIMD kernels; the wasm binary is built with the same wasm-opt pipeline.
  */
 
 import { spawnSync } from "node:child_process";
@@ -38,6 +44,7 @@ const WASM_DIR = path.resolve(ROOT, process.env.ZYM_WASM_DIR ?? "../zym/crates/z
 const OUT_DIR = path.resolve(ROOT, process.env.ZYM_WASM_OUT_DIR ?? "vendor/zym-wasm");
 const TARGET_DIR = path.resolve(ROOT, process.env.ZYM_CARGO_TARGET_DIR ?? ".cargo-target");
 const PROFILE = process.env.ZYM_CARGO_PROFILE ?? "wasm-release";
+const SIMD128 = process.env.ZYM_WASM_SIMD === "1";
 const CRATE = "zym-wasm";
 const ARTIFACT = "zym_wasm"; // [lib] name, hyphens -> underscores
 
@@ -129,6 +136,7 @@ log(`crate:        ${WASM_DIR}`);
 log(`output:       ${OUT_DIR}`);
 log(`target dir:   ${TARGET_DIR}`);
 log(`wasm-bindgen: ${wasmBindgen.bin} (${wasmBindgen.version})`);
+log(`simd128:      ${SIMD128 ? "on (-C target-feature=+simd128)" : "off (baseline)"}`);
 
 function cargoBuild(profile, bootstrap) {
   const env = {
@@ -136,6 +144,7 @@ function cargoBuild(profile, bootstrap) {
     CARGO_TARGET_DIR: TARGET_DIR,
     RUSTFLAGS: [
       process.env.RUSTFLAGS ?? "",
+      SIMD128 ? "-C target-feature=+simd128" : "",
       bootstrap ? "-Zcrate-attr=feature(never_type)" : "",
     ]
       .filter(Boolean)
@@ -245,6 +254,7 @@ if (wasmOpt) {
     wasmOpt,
     [
       "-O3",
+      ...(SIMD128 ? ["--enable-simd"] : []),
       "--strip-debug",
       "--enable-bulk-memory",
       "--enable-mutable-globals",
@@ -277,6 +287,7 @@ const meta = {
   rawWasmBytes: rawBytes,
   wasmBytes,
   wasmOpt: Boolean(wasmOpt),
+  simd128: SIMD128,
 };
 fs.writeFileSync(path.join(staging, "build-info.json"), JSON.stringify(meta, null, 2) + "\n");
 

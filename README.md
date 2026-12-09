@@ -20,6 +20,70 @@ WebAssembly，通过 Web Worker 在**你自己的浏览器里**运行：不上�
 - KaTeX（同步渲染，零闪烁）
 - `motion/react`（抽屉滑出、结果浮现）
 - `zym-wasm`（Rust → `wasm32-unknown-unknown`，`wasm-bindgen --target web`）
+- `plotly.js-dist-min`（仅 Tier-2 图型按需动态加载，独立异步 chunk）
+
+## 交互式绘图：`plot` / `bode` / `plot3d` / `polar` / `contour`
+
+绘图子系统采用**双层可插拔渲染架构**：计算全部在 Worker 内由 Zym JIT 完成，渲染器只消费
+中立数据；新增图型只需在 `rendererRegistry` 注册一项。
+
+| Tier | 图型 | 渲染器 | 依赖 |
+| --- | --- | --- | --- |
+| 1 | `cartesian`（`plot`）、`bode` | 常驻 Canvas 2D | 无第三方图表库 |
+| 2 | `surface3d`（`plot3d`）、`polar`、`contour` | 懒加载 Plotly | `plotly.js-dist-min`，独立异步 chunk |
+
+首屏与普通 2D 演算本**不会请求 Plotly chunk**。Tier-2 渲染器首次出现时才动态
+`import("plotly.js-dist-min")`；加载一次后常驻内存。
+
+```text
+plot([a * exp(-b*x) * sin(w*x), a * exp(-b*x)], x, 0, 15, {a: 1, b: 0.25, w: 3})
+plot(1/x, x, -5, 5)
+bode(1/(1 + s*R*C), s, 10, 1e6, {R: 1000, C: 1e-6})
+
+plot3d(sin(sqrt(x^2 + y^2) - t), x, -6, 6, y, -6, 6, {t: 0})
+polar([1 + a*cos(3*theta), 1.5], theta, 0, 2*pi, {a: 0.6})
+contour(x^2 - y^2 + a*x*y, x, -5, 5, y, -5, 5, {a: 0.3})
+```
+
+`plot3d` / `contour` 使用 `vars = [x, y]` 的 64×64 SoA 网格（4096 点）一次 JIT 求值；
+`polar` 使用 `vars = [theta]` 的 720 点。拖动滑块时复用预编译句柄与网格，只更新
+`params` 标量后 `samplePlot` 原地重采样；Tier-2 统一 `Plotly.react` + `uirevision`，
+旋转后的 3D 相机不会被滑块更新重置。代码结构：
+
+```text
+src/components/plot/
+├── PlotCard.tsx
+├── rendererRegistry.ts
+├── plotlyLoader.ts
+├── plotlyTheme.ts
+└── renderers/
+    ├── CanvasCartesianRenderer.tsx
+    ├── CanvasBodeRenderer.tsx
+    ├── PlotlySurface3DRenderer.tsx
+    ├── PlotlyPolarRenderer.tsx
+    └── PlotlyContourRenderer.tsx
+```
+
+未来新增 `smith` / `nyquist` / `vector_field` 等图型时，只需扩展数据载荷、在
+`rendererRegistry` 注册一个渲染器；步骤见
+[`docs/plot-renderers.md`](docs/plot-renderers.md)。
+
+```text
+plot([a * exp(-b*x) * sin(w*x), a * exp(-b*x)], x, 0, 15, {a: 1, b: 0.25, w: 3})
+plot(1/x, x, -5, 5)
+bode(1/(1 + s*R*C), s, 10, 1e6, {R: 1000, C: 1e-6})
+```
+
+- 编辑仍走整页文档求值；拖滑块 / 滚轮 / 拖拽只向 Worker 发送 `samplePlot`，永远不会触发
+  `evalDocument`。曲线表达式在文档求值时已编译为 Zym 多输出融合程序（`compile` +
+  `createRealSession`），交互时只改参数标量与输入平面后原地重算。
+- `plot` 的自由符号自动变成线性滑块（初值 1，范围 `[-5, 5]`，可按初值自适应）；`bode`
+  的器件参数（`R` / `C` / `L` / `gm`）默认对数滑块，范围围绕初值上下各两个数量级。
+- `bode` 用对数频率采样 `f ∈ [fmin, fmax]`，代入 `s = j·2πf` 求幅频（dB）与相频（°）。
+  Zym 上游自 commit `b950ad2` 起修复了 wasm 微 JIT 的不变量提升 / 槽位复用缺陷（当前 vendor 构建自 `f24a176`）；本项目
+  已重建 vendored wasm，复频通道重新启用微 JIT，Real / Complex 均有 JIT vs 解释器的
+  parity 回归测试。实测 1024 点：文档求值时的初始采样（含首次 `run`）约 0.5–1.5 ms；
+  之后的交互重采样为 0.1–0.7 ms（p50 约 0.2 ms，Chromium 滑块采样），仍在亚毫秒级。
 
 ## 快速开始
 
@@ -47,7 +111,7 @@ npm run dev          # http://localhost:5173
 | `npm run dev` | Vite 开发服务器（HMR） |
 | `npm run build` | `tsc --noEmit` + Vite 生产构建，产物在 `dist/`（纯静态文件） |
 | `npm run preview` | 本地预览 `dist/` |
-| `npm test` | Vitest（`vitest run`）：词法 / Pratt 解析、静态分析、v2.0 T01–T14 一致性套件、文档块切分 / 整页联动求值与 wasm 产物契约 |
+| `npm test` | Vitest（`vitest run`）：词法 / Pratt 解析、静态分析、v2.0 T01–T14 一致性套件、文档块切分 / 整页联动求值、`plot` / `bode` / `plot3d` / `polar` / `contour` 语法、网格 JIT 精度与重采样、wasm 产物契约 |
 | `npm run typecheck` | 只跑 `tsc --noEmit` |
 
 ## wasm 构建：`npm run build:wasm`
@@ -87,6 +151,7 @@ ZYM_WASM_DIR=/path/to/zym/crates/zym-wasm npm run dev
 | `ZYM_CARGO_PROFILE` | `wasm-release` | OOM 时脚本会自动回退 `release` |
 | `ZYM_WASM_BINDGEN` | 自动查找 | 必须是 `0.2.130` |
 | `ZYM_WASM_OPT` / `ZYM_SKIP_WASM_OPT=1` | 自动查找 | `none` 或 `1` 可跳过压缩 |
+| `ZYM_WASM_SIMD=1` | 未设置（baseline） | 加 `-C target-feature=+simd128` 构建；需要 Chromium / Firefox / Safari 16.4+。含 LICM 修复的实测产物 5,904,165 B，比 baseline 5,787,235 B 增加 116,930 B（+2.02%）；`sin(x)` 1024 点实值 JIT 重采样 p50 约 0.006 ms（baseline 约 0.026 ms，单次测量），因此默认仍不启用 |
 | `ZYM_NO_RUSTC_BOOTSTRAP=1` | 未设置 | 关闭旧 rustc 的 `never_type` 兼容开关 |
 
 `wasm-bindgen` 会在 `$ZYM_WASM_BINDGEN` → `.tools/bin/` → wasm-pack 缓存 → `PATH` 中查找，
@@ -115,6 +180,8 @@ src/
 ├── editor/                 # LiveSheet（CodeMirror 多行文档）、候选框、签名提示、
 │                           # alignment（行内边距占位）、measure（同步测量）
 ├── engine/                 # zymAdapter / Worker / protocol / documentEval / EngineClient
+├── i18n/                   # 语言目录（zh-CN）、t/插值/复数运行时、Provider、
+│                           # 注册表与示例的“内容型”文案回退
 ├── lang/                   # 纯语言核：词法、Pratt parser、静态分析、类型归约、
 │                           # 运算符分派、求值器、LaTeX 渲染、docBlocks、唯一注册表
 └── styles/                 # tokens.css（明快低饱和双主题）/ editor.css / sheet.css
@@ -122,6 +189,38 @@ src/
 
 视觉 token 以 `src/styles/tokens.css` 为准（`docs/web-design.md` 为改版前的历史设计稿），
 语言与运行时契约见 `docs/zym-lang-spec_v2.0.md`。
+
+## 多语言（i18n）
+
+默认语言是 `zh-CN`。首次访问按 **URL `?lang=` → `localStorage["zym-locale"]` →
+浏览器语言 → 默认语言** 的顺序选择；用户显式切换后写入 `localStorage`。语言变化会同步
+`<html lang>`、`document.title`、description / Open Graph 元信息，以及编辑器占位符与
+无障碍标签。
+
+- **运行时**：`src/i18n/index.ts` 提供 `t(key, params?, fallback?)`、`setLocale()`、
+  `matchLocale()` 与 `subscribeLocale()`；支持 `{name}` 插值和基于 `Intl.PluralRules`
+  的复数词条。零第三方依赖，主线程与 Worker 共用。
+- **React**：`<I18nProvider>` + `useI18n()`；当注册语言多于一种时，顶栏自动出现语言
+  切换器。
+- **覆盖范围**：界面 chrome、示例标题 / 描述、课程与假设标签、解析器 / 求值器 /
+  Wasm 适配层 / Worker / 客户端的全部诊断与状态说明都走 `t()`。Worker 通过
+  `init.locale` 与 `set-locale` 消息同步语言，切换后会整页重算，避免旧语言结果残留。
+- **内容型文案**：注册表说明（`registry.<name>.summary`、参数提示、limitations）与示例
+  源码（`example.<id>.source`）以原文件中文为源，通过 `t(key, undefined, fallback)`
+  覆盖；新增语言时只写需要翻译的 key 即可，未覆盖的部分回退中文。
+- **新增语言**：在 `src/i18n/locales/` 新建目录文件（类型用 `Partial<MessageCatalog>`），
+  在 `src/i18n/index.ts` 里 `registerLocale()` 注册即可；语言切换器会自动显示。
+
+```ts
+// src/i18n/locales/en-US.ts
+import type { MessageCatalog } from "../types";
+
+export const enUS = {
+  "topbar.math": "Math",
+  "topbar.circuit": "Circuit",
+  // 只写要覆盖的 key；其余自动回退 zh-CN。
+} satisfies Partial<MessageCatalog>;
+```
 
 ## 测试
 
@@ -131,17 +230,24 @@ npm test
 
 覆盖：v2.0 Pratt 绑定力与隐式乘法、`E105`–`E107` / `E201`–`E203` / `W201` 静态诊断、
 一等方程 / 矩阵 / 字典 / 词法闭包 / `circuit` 模式，以及 §10 的 T01–T14 端到端验收矩阵
-（T01–T06 直接驱动真实的 `vendor/zym-wasm`，不是 mock）。
+（T01–T06 直接驱动真实的 `vendor/zym-wasm`，不是 mock）。`src/lang/__tests__/plot.test.ts`
+额外覆盖 `plot` / `bode` / `plot3d` / `polar` / `contour` 的语法、自由参数提取、64×64
+网格 JIT 精度（误差 `< 1e-12`）、滑块重采样以及 JIT vs 解释器 parity。
+`src/i18n/__tests__/` 覆盖插值、缺失词条回退、语言标签归一化与复数选择。
 
 浏览器冒烟（需先 `npm run build` 并启动 `vite preview`）：
 
 ```bash
 node scripts/e2e-smoke.mjs     # 7 项 UI 冒烟：实时结果 / 积分 / _ / assume / 电路 / 冲突 / 清空
 node scripts/e2e-zim-v2.mjs    # v2.0 验收会话：方程组、矩阵、闭包、电路与诊断
+node scripts/e2e-plot.mjs      # Canvas 2D：series 排版、左右对齐、plot/bode 与 samplePlot 快通道
+node scripts/e2e-plotly.mjs    # Tier-2：懒加载 chunk、3D/polar/contour、相机锁定、明暗主题
 ```
 
-两个脚本共用 `scripts/sheet-e2e.mjs`——演算本的 DOM 选择器、整页替换输入与
-“第 N 行的结果”等待逻辑都集中在那里；UI 改结构时只需更新该文件。
+`e2e-plot.mjs` 默认访问 `http://localhost:5199/`（`npm run dev -- --port 5199`）。
+`e2e-plotly.mjs` 需要真实 WebGL：在 X11 桌面下以非 headless Chromium 运行；headless
+SwiftShader 可能编译不出 Plotly 的 3D shader。两个脚本共用 `scripts/sheet-e2e.mjs`——
+演算本的 DOM 选择器、整页替换输入与“第 N 行的结果”等待逻辑都集中在那里。
 
 ## 部署
 

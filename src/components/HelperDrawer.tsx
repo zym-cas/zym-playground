@@ -12,6 +12,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { RegistryEntry, VarsSnapshot } from "../types";
 import { DRAWER_TABS } from "../types";
+import { courseLabel, entryLimitations, entrySummary } from "../i18n/content";
+import { useI18n } from "../i18n/I18nProvider";
 import type { HelperDrawerProps } from "./props";
 import { ASSUMPTION_LABELS, Formula, cx } from "./ui";
 
@@ -23,7 +25,7 @@ function matchesQuery(entry: RegistryEntry, query: string): boolean {
   const haystack = [
     entry.name,
     ...entry.aliases,
-    entry.summary,
+    entrySummary(entry),
     ...entry.signatures.map((signature) => signature.display),
   ]
     .join(" ")
@@ -62,6 +64,10 @@ function CourseEntry({
   entry: RegistryEntry;
   onInsert(entry: RegistryEntry): void;
 }) {
+  const { t } = useI18n();
+  const limitations = entryLimitations(entry);
+  const signature = entry.signatures[0]?.display ?? entry.name;
+
   return (
     <li>
       <button
@@ -70,10 +76,13 @@ function CourseEntry({
         className="group flex w-full flex-col gap-1 rounded-control px-2.5 py-2 text-left transition-colors duration-150 hover:bg-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent"
         title={
           entry.binding === "missing"
-            ? "规范里有，但浏览器引擎尚未开放；插入后执行会得到清晰说明"
-            : entry.limitations !== undefined && entry.limitations.length > 0
-              ? `插入 ${entry.signatures[0]?.display ?? entry.name}；未开放：${entry.limitations.join("；")}`
-              : `插入 ${entry.signatures[0]?.display ?? entry.name}`
+            ? t("drawer.entryMissingTitle")
+            : limitations.length > 0
+              ? t("drawer.entryInsertLimitedTitle", {
+                  signature,
+                  limitations: limitations.join("；"),
+                })
+              : t("drawer.entryInsertTitle", { signature })
         }
       >
         <span className="flex min-w-0 items-baseline gap-1.5">
@@ -81,20 +90,21 @@ function CourseEntry({
             {entry.name}
           </span>
           {entry.binding === "missing" && (
-            <AvailabilityTag label="未开放" title="浏览器引擎尚未开放该命令" />
+            <AvailabilityTag label={t("drawer.missingTag")} title={t("drawer.missingTagTitle")} />
           )}
-          {entry.binding !== "missing" &&
-            entry.limitations !== undefined &&
-            entry.limitations.length > 0 && (
-              <AvailabilityTag label="部分" title={entry.limitations.join("；")} />
-            )}
+          {entry.binding !== "missing" && limitations.length > 0 && (
+            <AvailabilityTag label={t("drawer.partialTag")} title={limitations.join("；")} />
+          )}
           <span className="flex-1" />
           <SignaturePreview entry={entry} />
         </span>
         <span className="line-clamp-1 text-[12px] leading-relaxed text-muted">
-          {entry.summary}
+          {entrySummary(entry)}
           {entry.aliases.length > 0 && (
-            <span className="text-muted"> · 别名 {entry.aliases.join(" / ")}</span>
+            <span className="text-muted">
+              {" · "}
+              {t("drawer.alias", { aliases: entry.aliases.join(" / ") })}
+            </span>
           )}
         </span>
       </button>
@@ -103,13 +113,14 @@ function CourseEntry({
 }
 
 function VarsPanel({ vars }: { vars: VarsSnapshot }) {
-  const modeLabel = vars.mode === "circuit" ? "电路模式" : "数学模式";
+  const { t } = useI18n();
+  const modeLabel = vars.mode === "circuit" ? t("drawer.mode.circuit") : t("drawer.mode.math");
 
   return (
     <div className="px-4 pb-6">
       <div className="flex items-baseline justify-between border-b border-line pb-2 pt-4">
         <p className="text-[12px] font-medium text-muted">
-          当前变量
+          {t("drawer.currentVars")}
           <span className="ml-1.5 tabular-nums text-ink">{vars.entries.length}</span>
         </p>
         <span className="font-mono text-[11px] text-muted">{modeLabel}</span>
@@ -117,17 +128,17 @@ function VarsPanel({ vars }: { vars: VarsSnapshot }) {
 
       {vars.entries.length === 0 ? (
         <div className="mt-4 rounded-control border border-line px-4 py-5">
-          <p className="text-[13px] font-medium text-ink">还没有变量</p>
+          <p className="text-[13px] font-medium text-ink">{t("drawer.noVarsTitle")}</p>
           <p className="mt-1 text-[12px] leading-relaxed text-muted">
-            在左侧任意一行写下{" "}
+            {t("drawer.noVarsPrefix")}{" "}
             <code className="whitespace-nowrap rounded-[4px] border border-line px-1 py-0.5 font-mono text-[11.5px] text-ink">
               f = x^2 + 1
             </code>
-            ，或用{" "}
+            {t("drawer.noVarsMiddle")}{" "}
             <code className="whitespace-nowrap rounded-[4px] border border-line px-1 py-0.5 font-mono text-[11.5px] text-ink">
               assume x &gt; 0
             </code>{" "}
-            声明假设。
+            {t("drawer.noVarsSuffix")}
           </p>
         </div>
       ) : (
@@ -138,7 +149,9 @@ function VarsPanel({ vars }: { vars: VarsSnapshot }) {
                 <code className="font-mono text-[13px] font-semibold leading-none text-ink">
                   {row.name}
                 </code>
-                {!row.bound && <span className="text-[11px] text-muted">自由符号</span>}
+                {!row.bound && (
+                  <span className="text-[11px] text-muted">{t("drawer.freeSymbol")}</span>
+                )}
               </div>
 
               {row.bound ? (
@@ -146,7 +159,7 @@ function VarsPanel({ vars }: { vars: VarsSnapshot }) {
                   <Formula latex={row.latex} />
                 </div>
               ) : (
-                <p className="mt-1 text-[11.5px] text-muted">尚未绑定取值</p>
+                <p className="mt-1 text-[11.5px] text-muted">{t("drawer.unbound")}</p>
               )}
 
               {row.assumptions.length > 0 && (
@@ -156,7 +169,7 @@ function VarsPanel({ vars }: { vars: VarsSnapshot }) {
                       key={predicate}
                       className="rounded-[4px] border border-line px-1.5 py-0.5 text-[11px] leading-none text-muted"
                     >
-                      {ASSUMPTION_LABELS[predicate] ?? predicate}
+                      {t(`assumption.${predicate}`, undefined, ASSUMPTION_LABELS[predicate] ?? predicate)}
                     </span>
                   ))}
                 </div>
@@ -168,10 +181,11 @@ function VarsPanel({ vars }: { vars: VarsSnapshot }) {
 
       {vars.historyDepth > 0 && (
         <p className="mt-4 border-l-2 border-line-strong pl-3 text-[12px] leading-relaxed text-muted">
-          可用 <code className="font-mono text-ink">_</code> 引用最近结果；
+          {t("drawer.historyPrefix")} <code className="font-mono text-ink">_</code>{" "}
+          {t("drawer.historyRecent")}
           <code className="font-mono text-ink"> _1</code> …{" "}
-          <code className="font-mono text-ink">_{vars.historyDepth}</code> 回溯更早的输出。
-          变量由文档中的赋值行决定，改哪一行都会整页重算。
+          <code className="font-mono text-ink">_{vars.historyDepth}</code>{" "}
+          {t("drawer.historyRange")} {t("drawer.historyFootnote")}
         </p>
       )}
     </div>
@@ -188,6 +202,7 @@ export function HelperDrawer({
   onInsertEntry,
   compact = false,
 }: HelperDrawerProps) {
+  const { t, locale } = useI18n();
   const reduceMotion = useReducedMotion();
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
@@ -237,7 +252,8 @@ export function HelperDrawer({
           entries: section.entries.filter((entry) => matchesQuery(entry, normalizedQuery)),
         }))
         .filter((section) => section.entries.length > 0),
-    [sections, normalizedQuery],
+    // locale: search covers the localized summary as well.
+    [sections, normalizedQuery, locale],
   );
 
   const panelMotion = {
@@ -268,7 +284,7 @@ export function HelperDrawer({
             key="helper-panel"
             role="dialog"
             aria-modal="true"
-            aria-label="语法速查与变量表"
+            aria-label={t("drawer.aria")}
             {...panelMotion}
             className={cx(
               "fixed inset-y-0 right-0 z-50 flex max-w-full flex-col border-l border-line bg-chrome shadow-float",
@@ -284,13 +300,13 @@ export function HelperDrawer({
                 )}
               </span>
               <p className="text-[14px] font-semibold leading-none text-ink">
-                {activeTab === "courses" ? "语法速查" : "变量与假设"}
+                {activeTab === "courses" ? t("drawer.title.courses") : t("drawer.title.vars")}
               </p>
               <button
                 ref={closeRef}
                 type="button"
                 onClick={onClose}
-                aria-label="关闭抽屉"
+                aria-label={t("drawer.close")}
                 className="ml-auto inline-flex size-7 shrink-0 items-center justify-center rounded-control text-muted transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <X className="size-3.5" aria-hidden />
@@ -314,7 +330,7 @@ export function HelperDrawer({
                           : "border border-transparent text-muted hover:text-ink",
                       )}
                     >
-                      {tab.label}
+                      {t(`drawer.tab.${tab.id}`, undefined, tab.label)}
                     </button>
                   );
                 })}
@@ -334,15 +350,15 @@ export function HelperDrawer({
                         type="search"
                         value={query}
                         onChange={(event) => setQuery(event.target.value)}
-                        placeholder="搜索函数、别名或中文说明"
-                        aria-label="搜索函数"
+                        placeholder={t("drawer.searchPlaceholder")}
+                        aria-label={t("drawer.searchAria")}
                         className="w-full rounded-control border border-line bg-editor py-1.5 pl-8 pr-8 text-[13px] text-ink outline-none transition-colors duration-150 placeholder:text-muted focus:border-accent"
                       />
                       {query !== "" && (
                         <button
                           type="button"
                           onClick={() => setQuery("")}
-                          aria-label="清除搜索"
+                          aria-label={t("drawer.clearSearch")}
                           className="absolute right-1.5 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-[4px] text-muted transition-colors hover:bg-hover hover:text-ink"
                         >
                           <X className="size-3" aria-hidden />
@@ -353,9 +369,9 @@ export function HelperDrawer({
 
                   {filteredSections.length === 0 ? (
                     <p className="px-6 pt-8 text-center text-[12.5px] leading-relaxed text-muted">
-                      没有匹配的条目。
+                      {t("drawer.noMatches")}
                       <br />
-                      换个关键词，或直接在编辑器里敲函数名。
+                      {t("drawer.noMatchesHint")}
                     </p>
                   ) : (
                     filteredSections.map((section) => {
@@ -369,7 +385,7 @@ export function HelperDrawer({
                         <section key={section.id} className="mt-4 border-t border-line pt-2">
                           <div className="flex items-baseline gap-2 px-4 pb-1">
                             <h3 className="text-[12px] font-semibold text-muted">
-                              {section.label}
+                              {courseLabel(section)}
                             </h3>
                             <span className="ml-auto font-mono text-[11px] tabular-nums text-muted">
                               {section.entries.length}
@@ -388,7 +404,9 @@ export function HelperDrawer({
                                 aria-expanded={isExpanded}
                                 className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-1 text-[11.5px] text-muted transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-accent"
                               >
-                                {isExpanded ? "收起" : `展开全部 ${section.entries.length} 项`}
+                                {isExpanded
+                                  ? t("drawer.collapse")
+                                  : t("drawer.expand", { count: section.entries.length })}
                                 <ChevronDown
                                   className={cx(
                                     "size-3 transition-transform duration-200",
@@ -410,7 +428,7 @@ export function HelperDrawer({
             </div>
 
             <p className="shrink-0 border-t border-line px-4 py-2.5 text-[11.5px] text-muted">
-              Esc 关闭 · 点击条目插入到左侧光标处
+              {t("drawer.footer")}
             </p>
           </motion.aside>
         </>

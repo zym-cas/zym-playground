@@ -27,12 +27,15 @@ import {
 
 import type { EditorView } from "@codemirror/view";
 
+import type { SamplePlotOptions } from "../engine/clientTypes.ts";
 import type { DocBlockResult } from "../engine/documentEval.ts";
 import { setSheetSpacers, type SheetSpacer } from "../editor/alignment";
 import { forceCodeMirrorMeasure } from "../editor/measure";
 import { LiveSheet, type LiveSheetHandle } from "../editor/LiveSheet";
+import { useI18n } from "../i18n/I18nProvider";
 import type { ReplMode } from "../lang/ast";
 import type { Diagnostic } from "../lang/span";
+import type { PlotSamplePayload } from "../lang/types.ts";
 import ResultPane, { type RowGeometry } from "./ResultPane";
 
 export interface SheetHandle {
@@ -54,6 +57,8 @@ export interface SheetProps {
   /** IME composition in progress: pause evaluation and forced measures. */
   composing?: boolean;
   onComposingChange?(composing: boolean): void;
+  /** Interaction fast channel for compiled plots; never re-evaluates the doc. */
+  samplePlot(plotId: string, options: SamplePlotOptions): Promise<PlotSamplePayload>;
   autoFocus?: boolean;
   ref?: React.Ref<SheetHandle>;
 }
@@ -90,9 +95,11 @@ export function Sheet({
   onActiveLineChange,
   composing = false,
   onComposingChange,
+  samplePlot,
   autoFocus = false,
   ref,
 }: SheetProps) {
+  const { t } = useI18n();
   const [split, setSplit] = useState(56);
   const [narrow, setNarrow] = useState(
     () => typeof window !== "undefined" && window.matchMedia(NARROW_QUERY).matches,
@@ -557,6 +564,7 @@ export function Sheet({
               ready={ready}
               onRegisterContent={registerContent}
               onInsertStep={insertStep}
+              samplePlot={samplePlot}
             />
           </div>
         ) : null}
@@ -566,8 +574,8 @@ export function Sheet({
         className="zym-sheet__divider"
         role="separator"
         aria-orientation="vertical"
-        aria-label="拖动调整左右比例，双击恢复"
-        title="拖动调整左右比例，双击恢复 56 / 44"
+        aria-label={t("sheet.dividerAria")}
+        title={t("sheet.dividerTitle")}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -584,6 +592,7 @@ export function Sheet({
             ready={ready}
             onRegisterContent={registerContent}
             onInsertStep={insertStep}
+            samplePlot={samplePlot}
           />
         )}
       </div>

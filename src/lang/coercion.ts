@@ -17,6 +17,7 @@ import type {
   SymbolValue,
   ZymValue,
 } from "./types.ts";
+import { t } from "../i18n";
 import { diagnostic, fail, type Span } from "./span.ts";
 import { formatValue } from "./format.ts";
 import type { RegistrySignature } from "./registry.ts";
@@ -26,27 +27,29 @@ const MATRIX_ELEMENT_KINDS = new Set(["symbol", "expr"]);
 function describe(value: ZymValue, port: ZymEnginePort): string {
   switch (value.kind) {
     case "equation":
-      return `等式 ${formatValue(value, port, port.mode).infix}`;
+      return t("coercion.value.equation", { text: formatValue(value, port, port.mode).infix });
     case "inequality":
-      return `不等式 ${formatValue(value, port, port.mode).infix}`;
+      return t("coercion.value.inequality", { text: formatValue(value, port, port.mode).infix });
     case "matrix":
-      return `${value.rows}×${value.cols} 矩阵`;
+      return t("coercion.value.matrix", { rows: value.rows, cols: value.cols });
     case "list":
-      return "列表";
+      return t("coercion.value.list");
     case "dict":
-      return "字典";
+      return t("coercion.value.dict");
     case "function":
-      return "用户函数";
+      return t("coercion.value.function");
     case "bool":
-      return "布尔值";
+      return t("coercion.value.bool");
     case "string":
-      return "字符串";
+      return t("coercion.value.string");
     case "unit":
-      return "会话状态";
+      return t("coercion.value.unit");
     case "symbol":
-      return `符号 ${value.name}`;
+      return t("coercion.value.symbol", { name: value.name });
     case "expr":
-      return `表达式 ${formatValue(value, port, port.mode).infix}`;
+      return t("coercion.value.expr", { text: formatValue(value, port, port.mode).infix });
+    case "plot":
+      return t("coercion.value.plot");
   }
 }
 
@@ -54,38 +57,38 @@ function describeExpected(type: ParamType): string {
   if (typeof type === "string") {
     switch (type) {
       case "Expr":
-        return "代数表达式";
+        return t("type.Expr");
       case "ZeroExpr":
-        return "等式或代数表达式";
+        return t("type.ZeroExpr");
       case "Equation":
-        return "等式";
+        return t("type.Equation");
       case "Relation":
-        return "等式或不等式";
+        return t("type.Relation");
       case "BindSymbol":
-        return "绑定符号";
+        return t("type.BindSymbol");
       case "Matrix":
-        return "矩阵";
+        return t("type.Matrix");
       case "IntMatrix":
-        return "整数矩阵";
+        return t("type.IntMatrix");
       case "Int":
-        return "精确整数";
+        return t("type.Int");
       case "Nat":
-        return "非负整数";
+        return t("type.Nat");
       case "PosInt":
-        return "正整数";
+        return t("type.PosInt");
       case "String":
-        return "字符串";
+        return t("type.String");
       case "DictExpr":
-        return "映射字典";
+        return t("type.DictExpr");
       case "Any":
-        return "任意值";
+        return t("type.Any");
       default:
         return type;
     }
   }
-  if (type.kind === "list") return `列表<${describeExpected(type.elem)}>`;
-  if (type.kind === "enum") return `枚举 ${type.values.join(" / ")}`;
-  return type.options.map(describeExpected).join(" 或 ");
+  if (type.kind === "list") return t("coercion.listOf", { elem: describeExpected(type.elem) });
+  if (type.kind === "enum") return t("coercion.enumOf", { values: type.values.join(" / ") });
+  return type.options.map(describeExpected).join(t("coercion.unionSeparator"));
 }
 
 function typeError(
@@ -100,7 +103,11 @@ function typeError(
     "type",
     "E301",
     span,
-    `第 ${index + 1} 个参数期望 ${describeExpected(expected)}，收到${describe(received, port)}`,
+    t("coercion.typeError", {
+      index: index + 1,
+      expected: describeExpected(expected),
+      received: describe(received, port),
+    }),
     hint,
   );
 }
@@ -115,7 +122,7 @@ export function coerceExpr(value: ZymValue, port: ZymEnginePort, span: Span, ind
       "Expr",
       value,
       port,
-      "如需使用等式左侧或右侧，请写 .lhs / .rhs；若想按 “左边减右边” 送入求解器，请使用期望 ZeroExpr 的函数。",
+      t("coercion.equationAsExprHint"),
     );
   }
   typeError(span, index, "Expr", value, port);
@@ -138,8 +145,8 @@ export function coerceZeroExpr(
       "type",
       "E301",
       span,
-      `第 ${index + 1} 个参数此处仅接受等式或代数表达式，不支持不等式`,
-      "请先把不等式转换为等式，或使用 solve 的不等式形式。",
+      t("coercion.inequalityNotAllowed", { index: index + 1 }),
+      t("coercion.inequalityNotAllowedHint"),
     );
   }
   typeError(span, index, "ZeroExpr", value, port);
@@ -182,8 +189,8 @@ export function coerceBindSymbol(
       "type",
       "E302",
       span,
-      `“${name}” 当前已绑定为 ${text}，不能作为绑定变量`,
-      `请先执行 del ${name} 清除绑定，或改用其他符号。`,
+      t("coercion.symbolAlreadyBound", { name, text }),
+      t("coercion.symbolAlreadyBoundHint", { name }),
     );
   }
   typeError(span, index, "BindSymbol", value, port);
@@ -199,16 +206,16 @@ export function coerceMatrix(
   if (value.kind === "matrix") return value;
   if (value.kind === "list") {
     if (value.items.length === 0) {
-      fail("type", "E303", span, "矩阵不能为空", "请至少提供一行元素。");
+      fail("type", "E303", span, t("coercion.matrixEmpty"), t("coercion.matrixEmptyHint"));
     }
     const rowLists = value.items;
     if (!rowLists.every((item) => item.kind === "list")) {
-      typeError(span, index, "Matrix", value, port, "二维矩阵应写成 [[a, b], [c, d]]。");
+      typeError(span, index, "Matrix", value, port, t("coercion.matrixShapeHint"));
     }
     const rows = rowLists as unknown as readonly { kind: "list"; items: readonly ZymValue[] }[];
     const width = rows[0]!.items.length;
     if (width === 0) {
-      fail("type", "E303", span, "矩阵不能有空行", "请至少提供一列元素。");
+      fail("type", "E303", span, t("coercion.matrixEmptyRow"), t("coercion.matrixEmptyRowHint"));
     }
     for (const row of rows) {
       if (row.items.length !== width) {
@@ -216,8 +223,8 @@ export function coerceMatrix(
           "type",
           "E303",
           span,
-          "矩阵各行长度必须一致",
-          `第一行有 ${width} 列，但有一行有 ${row.items.length} 列。`,
+          t("coercion.matrixRagged"),
+          t("coercion.matrixRaggedHint", { width, actual: row.items.length }),
         );
       }
       for (const item of row.items) {
@@ -226,8 +233,8 @@ export function coerceMatrix(
             "type",
             "E303",
             span,
-            "矩阵元素必须是符号或代数表达式",
-            `收到${describe(item, port)}；请先把每个元素化简为表达式。`,
+            t("coercion.matrixElementKind"),
+            t("coercion.matrixElementKindHint", { received: describe(item, port) }),
           );
         }
       }
@@ -260,8 +267,8 @@ export function coerceIntMatrix(
           "type",
           "E304",
           span,
-          `hnf / snf / lll 仅支持整数矩阵，元素 (${row}, ${col}) 不是整数`,
-          "请把矩阵中的所有元素改为精确整数（分母为 1）后再试。",
+          t("coercion.intMatrixEntry", { row, col }),
+          t("coercion.intMatrixEntryHint"),
         );
       }
       line.push(BigInt(rational[0]));
@@ -360,8 +367,11 @@ export function coerceArg(
         "type",
         "E301",
         span,
-        `第 ${index + 1} 个参数期望 ${type.values.map((item) => `"${item}"`).join(" / ")}`,
-        `收到 ${formatValue(value, port, port.mode).infix}。`,
+        t("coercion.enumExpected", {
+          index: index + 1,
+          values: type.values.map((item) => `"${item}"`).join(" / "),
+        }),
+        t("coercion.enumReceived", { received: formatValue(value, port, port.mode).infix }),
       );
     }
     return { tag: "enum", value: text };
@@ -399,7 +409,7 @@ export function coerceArg(
   if (value.kind === "inequality" && type.options.includes("Expr")) {
     typeError(span, index, "Expr", value, port);
   }
-  typeError(span, index, type, value, port, "请检查实参类型是否匹配任一重载。");
+  typeError(span, index, type, value, port, t("coercion.overloadMismatchHint"));
 }
 
 function literalEnumText(value: ZymValue, port: ZymEnginePort): string | null {
@@ -431,13 +441,22 @@ export function coerceSignature(
   }
   const max = variadic ? Number.POSITIVE_INFINITY : params.length;
   if (args.length < min || args.length > max) {
-    const expected = min === max ? `${min}` : variadic ? `至少 ${min}` : `${min}–${max}`;
+    const expected =
+      min === max
+        ? `${min}`
+        : variadic
+          ? t("common.atLeast", { min })
+          : `${min}–${max}`;
     fail(
       "static",
       "E203",
       spans[0] ?? { start: 0, end: 0 },
-      `${signature.display.split("(")[0]} 期望 ${expected} 个参数，但收到 ${args.length} 个`,
-      `签名：${signature.display}`,
+      t("analyzer.wrongArity", {
+        name: signature.display.split("(")[0],
+        expected,
+        actual: args.length,
+      }),
+      t("analyzer.signatureHint", { signatures: signature.display }),
     );
   }
 

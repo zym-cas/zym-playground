@@ -22,12 +22,36 @@ export interface SymbolValue {
   readonly expr: ZymExpr;
 }
 
+/** One term of a `series` / `series_terms` result, already ordered by power. */
+export interface SeriesTermDisplay {
+  readonly latex: string;
+  readonly infix: string;
+  /** The term prints a leading minus sign (joined as ` - `). */
+  readonly negative: boolean;
+}
+
+/**
+ * Presentation metadata for truncated power series.
+ *
+ * The engine's canonical Add printer orders terms by its own normal form, which
+ * can put `O(·)` in the middle. `formatValue` consumes this ascending list and
+ * always pins the remainder last, so the reader sees
+ * `1 - x²/2 + x⁴/24 + O(x⁶)` regardless of the engine's internal order.
+ */
+export interface SeriesDisplay {
+  readonly terms: readonly SeriesTermDisplay[];
+  readonly remainderLatex: string | null;
+  readonly remainderInfix: string | null;
+}
+
 export interface ExprValue {
   readonly kind: "expr";
   /** Invariant: the root node is never a relation. */
   readonly expr: ZymExpr;
   /** Name of the binding this value came from, when known (E302 hints). */
   readonly origin?: string;
+  /** Present only for `series` / `series_terms`; drives display ordering. */
+  readonly series?: SeriesDisplay;
 }
 
 export interface EquationValue {
@@ -104,6 +128,110 @@ export interface UnitValue {
   readonly origin?: string;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Plots (first-class interactive `plot` / `bode` values)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface PlotCurve {
+  readonly label: string;
+  readonly latex: string;
+  readonly colorIdx: number;
+}
+
+export interface PlotParam {
+  readonly name: string;
+  readonly value: number;
+  readonly min: number;
+  readonly max: number;
+  readonly scale: "linear" | "log";
+}
+
+export type PlotType = "cartesian" | "bode" | "surface3d" | "polar" | "contour";
+export type GridPlotType = "surface3d" | "contour";
+
+interface BasePlotSample {
+  readonly plotId: string;
+  readonly plotType: PlotType;
+  /** Primary domain: x for plot/plot3d/contour, frequency for bode, θ for polar. */
+  readonly domain: readonly [number, number];
+  readonly points: number;
+  readonly sampleMs: number;
+}
+
+/** `plot`: x grid + one y plane per curve. */
+export interface CartesianPlotSample extends BasePlotSample {
+  readonly plotType: "cartesian";
+  readonly x: Float64Array;
+  readonly curves: readonly Float64Array[];
+}
+
+/** `bode`: frequency grid + dB planes + phase planes (degrees). */
+export interface BodePlotSample extends BasePlotSample {
+  readonly plotType: "bode";
+  readonly x: Float64Array;
+  readonly curves: readonly Float64Array[];
+  readonly phase: readonly Float64Array[];
+}
+
+/**
+ * `plot3d` / `contour`: flat row-major grid.
+ *
+ * `zFlat[iy * nx + ix] = f(xs[ix], ys[iy])`; invalid samples are `NaN`.
+ */
+export interface GridPlotSample extends BasePlotSample {
+  readonly plotType: GridPlotType;
+  readonly xs: Float64Array;
+  readonly ys: Float64Array;
+  readonly nx: number;
+  readonly ny: number;
+  readonly zFlat: Float64Array;
+}
+
+/** `polar`: angle grid in radians + one radius plane per curve. */
+export interface PolarPlotSample extends BasePlotSample {
+  readonly plotType: "polar";
+  readonly theta: Float64Array;
+  readonly rs: readonly Float64Array[];
+}
+
+/**
+ * One pre-rendered sample batch.
+ *
+ * Typed arrays cross the Worker boundary with structured clone / transfer,
+ * never as plain object graphs. Renderers narrow on `plotType`.
+ */
+export type PlotSamplePayload =
+  | CartesianPlotSample
+  | BodePlotSample
+  | GridPlotSample
+  | PolarPlotSample;
+
+export interface PlotValue {
+  readonly kind: "plot";
+  /** Assignment origin, when the plot came from a named binding. */
+  readonly origin?: string;
+  readonly plotId: string;
+  readonly plotType: PlotType;
+  /** Primary variable: x / s / theta. */
+  readonly varName: string;
+  /** Second independent variable for `plot3d` / `contour`. */
+  readonly varNameY?: string;
+  /** Primary domain. */
+  readonly domain: readonly [number, number];
+  /** Second domain for `plot3d` / `contour`. */
+  readonly domainY?: readonly [number, number];
+  readonly curves: readonly PlotCurve[];
+  readonly params: readonly PlotParam[];
+  readonly initialData: PlotSamplePayload;
+  /** e.g. `Zym JIT` / `Zym Sweep`. */
+  readonly backendLabel: string;
+  readonly compileMs: number;
+  readonly sampleMs: number;
+}
+
+/** Structured-clone-safe description of a plot (no runtime handles). */
+export type PlotInfo = Omit<PlotValue, "kind">;
+
 export type ZymValue =
   | SymbolValue
   | ExprValue
@@ -115,7 +243,8 @@ export type ZymValue =
   | FunctionValue
   | BoolValue
   | StringValue
-  | UnitValue;
+  | UnitValue
+  | PlotValue;
 
 /** Assignment metadata returned alongside a value outcome. */
 export interface AssignmentInfo {
@@ -233,7 +362,8 @@ export type ReturnType =
   | "dict"
   | "bool"
   | "string"
-  | "unit";
+  | "unit"
+  | "plot";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Engine port

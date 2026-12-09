@@ -18,32 +18,35 @@ import type {
   ZymEnginePort,
   ZymValue,
 } from "./types.ts";
+import { t } from "../i18n";
 import { fail, type Span } from "./span.ts";
 
 function kindOf(value: ZymValue): string {
   switch (value.kind) {
     case "symbol":
-      return `符号 ${value.name}`;
+      return t("operators.kind.symbol", { name: value.name });
     case "expr":
-      return "表达式";
+      return t("operators.kind.expr");
     case "equation":
-      return "等式";
+      return t("operators.kind.equation");
     case "inequality":
-      return "不等式";
+      return t("operators.kind.inequality");
     case "matrix":
-      return `${value.rows}×${value.cols} 矩阵`;
+      return t("operators.kind.matrix", { rows: value.rows, cols: value.cols });
     case "list":
-      return "列表";
+      return t("operators.kind.list");
     case "dict":
-      return "字典";
+      return t("operators.kind.dict");
     case "function":
-      return "用户函数";
+      return t("operators.kind.function");
     case "bool":
-      return "布尔值";
+      return t("operators.kind.bool");
     case "string":
-      return "字符串";
+      return t("operators.kind.string");
     case "unit":
-      return "会话状态";
+      return t("operators.kind.unit");
+    case "plot":
+      return t("operators.kind.plot");
   }
 }
 
@@ -53,9 +56,13 @@ function unsupported(op: string, left: ZymValue, right: ZymValue | null, span: S
     "E305",
     span,
     right === null
-      ? `运算符 “${op}” 不能作用于${kindOf(left)}`
-      : `运算符 “${op}” 不能作用于${kindOf(left)}与${kindOf(right)}`,
-    "请检查两侧类型：符号/表达式、等式、矩阵与列表的运算规则不同。",
+      ? t("operators.unsupportedUnary", { op, left: kindOf(left) })
+      : t("operators.unsupportedBinary", {
+          op,
+          left: kindOf(left),
+          right: kindOf(right),
+        }),
+    t("operators.unsupportedHint"),
   );
 }
 
@@ -86,8 +93,13 @@ function matrixAdd(
       "domain",
       "E403",
       span,
-      `矩阵维度不匹配：${left.rows}×${left.cols} 与 ${right.rows}×${right.cols}`,
-      "矩阵加减要求两个矩阵的行数与列数完全相同。",
+      t("operators.matrixAddShape", {
+        leftRows: left.rows,
+        leftCols: left.cols,
+        rightRows: right.rows,
+        rightCols: right.cols,
+      }),
+      t("operators.matrixAddShapeHint"),
     );
   }
   const rows: import("zym-wasm").ZymExpr[][] = [];
@@ -132,7 +144,7 @@ function matrixDivide(
   span: Span,
 ): MatrixValue {
   if (port.exprIsZero(scalar.expr)) {
-    fail("domain", "E404", span, "不能除以零", "请检查分母是否应为非零表达式。");
+    fail("domain", "E404", span, t("operators.divideByZero"), t("operators.divideByZeroHint"));
   }
   const rows: import("zym-wasm").ZymExpr[][] = [];
   for (let row = 0; row < matrix.rows; row += 1) {
@@ -176,8 +188,13 @@ function matrixMultiply(
       "domain",
       "E403",
       span,
-      `矩阵乘法维度不匹配：${left.rows}×${left.cols} 与 ${right.rows}×${right.cols}`,
-      "左矩阵的列数必须等于右矩阵的行数。",
+      t("operators.matrixMultiplyShape", {
+        leftRows: left.rows,
+        leftCols: left.cols,
+        rightRows: right.rows,
+        rightCols: right.cols,
+      }),
+      t("operators.matrixMultiplyShapeHint"),
     );
   }
   const rows: import("zym-wasm").ZymExpr[][] = [];
@@ -215,8 +232,8 @@ function matrixPower(
       "domain",
       "E403",
       span,
-      `矩阵幂要求方阵，收到 ${matrix.rows}×${matrix.cols}`,
-      "只有行数等于列数的矩阵才能求幂。",
+      t("operators.matrixPowerSquare", { rows: matrix.rows, cols: matrix.cols }),
+      t("operators.matrixPowerSquareHint"),
     );
   }
   if (exponent === 0n) return identityMatrix(matrix.rows, port);
@@ -226,7 +243,7 @@ function matrixPower(
     try {
       base = { ...matrix, mat: port.matrixInverse(matrix.mat) };
     } catch (error) {
-      fail("engine", "E501", span, "矩阵不可逆，无法计算负幂", messageOf(error));
+      fail("engine", "E501", span, t("operators.matrixNotInvertible"), messageOf(error));
     }
     return matrixPowerPositive(base, -exponent, port);
   }
@@ -344,7 +361,7 @@ export function applyBinary(
     case "/": {
       if ((left.kind === "symbol" || left.kind === "expr") && (right.kind === "symbol" || right.kind === "expr")) {
         if (port.exprIsZero(right.expr)) {
-          fail("domain", "E404", span, "不能除以零", "请检查分母是否应为非零表达式。");
+          fail("domain", "E404", span, t("operators.divideByZero"), t("operators.divideByZeroHint"));
         }
         return makeExpr(port.div(left.expr, right.expr));
       }
@@ -353,7 +370,7 @@ export function applyBinary(
       }
       if (left.kind === "equation" && (right.kind === "symbol" || right.kind === "expr")) {
         if (port.exprIsZero(right.expr)) {
-          fail("domain", "E404", span, "不能除以零", "等式两边不能同时除以零。");
+          fail("domain", "E404", span, t("operators.divideByZero"), t("operators.divideEquationByZeroHint"));
         }
         return {
           kind: "equation",
@@ -375,8 +392,8 @@ export function applyBinary(
             "type",
             "E305",
             span,
-            "矩阵幂的指数必须是精确整数",
-            "例如 A^2、A^-1；符号指数请使用逐元素运算或先求逆。",
+            t("operators.matrixExponentInteger"),
+            t("operators.matrixExponentIntegerHint"),
           );
         }
         return matrixPower(left, exponent, port, span);

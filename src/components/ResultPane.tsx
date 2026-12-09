@@ -12,6 +12,10 @@ import { Copy, TextCursorInput } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { DocBlockResult } from "../engine/documentEval.ts";
+import type { SamplePlotOptions } from "../engine/clientTypes.ts";
+import { useI18n } from "../i18n/I18nProvider";
+import type { PlotSamplePayload } from "../lang/types.ts";
+import PlotCard from "./plot/PlotCard.tsx";
 import { renderLatexHtml } from "./ui";
 
 export interface RowGeometry {
@@ -28,6 +32,7 @@ export interface ResultPaneProps {
   ready: boolean;
   onRegisterContent(startLine: number, element: HTMLElement | null): void;
   onInsertStep(stepIndex: number): void;
+  samplePlot(plotId: string, options: SamplePlotOptions): Promise<PlotSamplePayload>;
 }
 
 type CopyState = "idle" | "ok";
@@ -66,6 +71,7 @@ function ResultRow({
   visible,
   onRegisterContent,
   onInsertStep,
+  samplePlot,
 }: {
   row: DocBlockResult;
   geometry: RowGeometry | undefined;
@@ -73,7 +79,9 @@ function ResultRow({
   visible: boolean;
   onRegisterContent(startLine: number, element: HTMLElement | null): void;
   onInsertStep(stepIndex: number): void;
+  samplePlot(plotId: string, options: SamplePlotOptions): Promise<PlotSamplePayload>;
 }) {
+  const { t } = useI18n();
   const [copyState, setCopyState] = useState<CopyState>("idle");
   const timer = useRef<number | null>(null);
 
@@ -105,6 +113,7 @@ function ResultRow({
     if (element === null || html === "") return;
     element.style.paddingTop = "0px";
     element.style.paddingBottom = "0px";
+    element.style.marginTop = "0px";
     const box = element.getBoundingClientRect();
     let minTop = box.top;
     let maxBottom = box.bottom;
@@ -118,8 +127,17 @@ function ResultRow({
     }
     const padTop = Math.max(0, Math.ceil(box.top - minTop));
     const padBottom = Math.max(0, Math.ceil(maxBottom - box.bottom));
-    // +1px breathing room, plus a small buffer for late font metrics.
-    element.style.paddingTop = padTop > 0 ? `${padTop + 2}px` : "";
+    // Padding keeps the painted extents inside the clipped scroll box, but
+    // padding-top would push the formula down by the same amount and break its
+    // baseline alignment with the code line. Cancel that shift with an equal
+    // negative margin: the painted content stays at the source line's top.
+    if (padTop > 0) {
+      element.style.paddingTop = `${padTop + 2}px`;
+      element.style.marginTop = `-${padTop + 2}px`;
+    } else {
+      element.style.paddingTop = "";
+      element.style.marginTop = "";
+    }
     element.style.paddingBottom = padBottom > 0 ? `${padBottom + 4}px` : "";
   }, [html, renderable]);
 
@@ -148,18 +166,22 @@ function ResultRow({
       data-active={active ? "true" : "false"}
       data-status={row.status}
       style={{ top: geometry.top, minHeight: geometry.leftHeight, visibility: visible ? "visible" : "hidden" }}
-      aria-label={`第 ${row.startLine} 行的结果`}
+      aria-label={t("result.lineAria", { line: row.startLine })}
     >
       <div
         className="zym-result-content"
         ref={(element) => onRegisterContent(row.startLine, element)}
       >
+        {row.status === "value" && row.plot !== null ? (
+          <PlotCard key={row.plot.plotId} plot={row.plot} sample={samplePlot} />
+        ) : null}
+
         {row.status === "value" && row.latex !== null ? (
           html !== "" ? (
             <div
               ref={mathRef}
               className="zym-result-math"
-              title="单击复制标准 LaTeX"
+              title={t("result.copyLatexTitle")}
               onClick={() => {
                 void copy();
               }}
@@ -180,11 +202,16 @@ function ResultRow({
             className="zym-result-error"
             title={
               firstError === undefined
-                ? (row.note ?? "这一行还没有算完")
-                : `${firstError.message}${firstError.hint === undefined ? "" : `\n提示：${firstError.hint}`}`
+                ? (row.note ?? t("result.notDone"))
+                : firstError.hint === undefined
+                  ? firstError.message
+                  : t("result.errorTitleWithHint", {
+                      message: firstError.message,
+                      hint: firstError.hint,
+                    })
             }
           >
-            {firstError?.message ?? row.note ?? "这一行还没有算完"}
+            {firstError?.message ?? row.note ?? t("result.notDone")}
           </p>
         ) : null}
 
@@ -197,8 +224,8 @@ function ResultRow({
         <div className="zym-result-actions">
           <button
             type="button"
-            title="复制 LaTeX"
-            aria-label={`复制第 ${row.startLine} 行结果的 LaTeX`}
+            title={t("result.copyLatex")}
+            aria-label={t("result.copyLineAria", { line: row.startLine })}
             onClick={() => {
               void copy();
             }}
@@ -209,8 +236,8 @@ function ResultRow({
           {row.stepIndex !== null ? (
             <button
               type="button"
-              title={`在光标处插入 _${row.stepIndex}`}
-              aria-label={`插入第 ${row.stepIndex} 步引用`}
+              title={t("result.insertStepTitle", { step: row.stepIndex })}
+              aria-label={t("result.insertStepAria", { step: row.stepIndex })}
               onClick={() => onInsertStep(row.stepIndex!)}
               className="zym-result-action"
             >
@@ -220,7 +247,7 @@ function ResultRow({
         </div>
       ) : null}
 
-      {copyState === "ok" ? <span className="zym-copy-toast">✓ 已复制</span> : null}
+      {copyState === "ok" ? <span className="zym-copy-toast">{t("result.copied")}</span> : null}
     </div>
   );
 }
@@ -232,6 +259,7 @@ export function ResultPane({
   ready,
   onRegisterContent,
   onInsertStep,
+  samplePlot,
 }: ResultPaneProps) {
   const geometryByLine = useMemo(() => {
     const map = new Map<number, RowGeometry>();
@@ -250,6 +278,7 @@ export function ResultPane({
           visible={ready}
           onRegisterContent={onRegisterContent}
           onInsertStep={onInsertStep}
+          samplePlot={samplePlot}
         />
       ))}
     </div>

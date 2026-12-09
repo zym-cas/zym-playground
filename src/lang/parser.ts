@@ -40,6 +40,7 @@ import type {
   DelStatement,
 } from "./ast.ts";
 import type { ReplMode } from "./ast.ts";
+import { t } from "../i18n";
 import { isReservedName } from "./registry.ts";
 import { diagnostic, type Diagnostic, type Span } from "./span.ts";
 import { lex, type Token } from "./lexer.ts";
@@ -97,7 +98,13 @@ class Parser {
     if (!this.at(text)) {
       const token = this.peek();
       this.diagnostics.push(
-        diagnostic("syntax", "E104", token.span, message, hint ?? `这里期望 “${text}”。`),
+        diagnostic(
+          "syntax",
+          "E104",
+          token.span,
+          message,
+          hint ?? t("parser.expectedToken", { token: text }),
+        ),
       );
       throw new DiagnosticStop();
     }
@@ -139,8 +146,8 @@ class Parser {
               "syntax",
               "E104",
               token.span,
-              `语句结束后出现了多余的 “${token.text}”`,
-              "请用分号 “;” 分隔多条语句，或检查是否漏写运算符。",
+              t("parser.extraToken", { token: token.text }),
+              t("parser.extraTokenHint"),
             ),
           );
           this.recoverStatement();
@@ -151,7 +158,7 @@ class Parser {
           if (error instanceof Error) {
             const token = this.tokens[Math.min(statementStart, this.tokens.length - 1)]!;
             this.diagnostics.push(
-              diagnostic("syntax", "E104", token.span, "这一条语句无法解析", error.message),
+              diagnostic("syntax", "E104", token.span, t("parser.statementUnparsable"), error.message),
             );
           }
         }
@@ -304,7 +311,7 @@ class Parser {
     while (true) {
       const token = this.peek();
       if (token.kind !== "ident" || token.name === undefined) {
-        this.error("E104", token.span, "del 后面需要变量名", "例如 del x, y。");
+        this.error("E104", token.span, t("parser.delNeedsName"), t("parser.delNeedsNameHint"));
       }
       this.next();
       names.push({
@@ -327,8 +334,8 @@ class Parser {
       this.error(
         "E104",
         token.span,
-        "mode 后面需要 math 或 circuit",
-        "例如 mode circuit。",
+        t("parser.modeNeedsTarget"),
+        t("parser.modeNeedsTargetHint"),
       );
     }
     this.next();
@@ -359,7 +366,7 @@ class Parser {
     while (true) {
       const token = this.peek();
       if (token.kind !== "ident" || token.name === undefined) {
-        this.error("E104", token.span, "assume 后面需要符号名", "例如 assume x > 0。");
+        this.error("E104", token.span, t("parser.assumeNeedsSymbol"), t("parser.assumeNeedsSymbolHint"));
       }
       this.next();
       const symbol: Ident = {
@@ -375,7 +382,7 @@ class Parser {
         while (true) {
           const predicate = this.peek();
           if (predicate.kind !== "ident" || predicate.name === undefined) {
-            this.error("E104", predicate.span, "冒号后面需要假设谓词", "例如 assume x: real & positive。");
+            this.error("E104", predicate.span, t("parser.assumeNeedsPredicate"), t("parser.assumeNeedsPredicateHint"));
           }
           this.next();
           predicates.push({
@@ -399,14 +406,14 @@ class Parser {
           this.error(
             "E104",
             op.span,
-            "假设条件需要 >、>=、<、<= 或 != 0",
-            "例如 assume x > 0；谓词形式请写 assume x: positive。",
+            t("parser.assumeNeedsRelation"),
+            t("parser.assumeNeedsRelationHint"),
           );
         }
         this.next();
         const zero = this.peek();
         if (zero.kind !== "number" || zero.text !== "0") {
-          this.error("E104", zero.span, "假设条件右侧必须是 0", "例如 assume x > 0。");
+          this.error("E104", zero.span, t("parser.assumeNeedsZero"), t("parser.assumeNeedsZeroHint"));
         }
         this.next();
         items.push({
@@ -433,7 +440,7 @@ class Parser {
     while (true) {
       const token = this.peek();
       if (token.kind !== "ident" || token.name === undefined) {
-        this.error("E104", token.span, "unassume 后面需要符号名", "例如 unassume x。");
+        this.error("E104", token.span, t("parser.unassumeNeedsSymbol"), t("parser.unassumeNeedsSymbolHint"));
       }
       this.next();
       names.push({
@@ -464,8 +471,8 @@ class Parser {
         this.error(
           "E105",
           token.span,
-          "方程请使用 “==”，单等号 “=” 只用于变量赋值",
-          "例如把 solve(x = 2, x) 写成 solve(x == 2, x)。",
+          t("parser.eqNeedsDoubleEquals"),
+          t("parser.eqNeedsDoubleEqualsHint"),
         );
       }
 
@@ -476,9 +483,17 @@ class Parser {
       ) {
         const hint =
           left.kind === "ident" && token.kind === "ident"
-            ? `函数调用需要括号，是否想写 ${left.name}(${token.text})？`
-            : "两个表达式之间缺少运算符；若表示乘法请写 “*”。";
-        this.error("E107", token.span, `“${left.kind === "ident" ? left.name : left.raw}” 后面不能直接跟 “${token.text}”`, hint);
+            ? t("parser.missingCallParens", { name: left.name, token: token.text })
+            : t("parser.missingOperatorHint");
+        this.error(
+          "E107",
+          token.span,
+          t("parser.unexpectedAdjacent", {
+            left: left.kind === "ident" ? left.name : left.raw,
+            token: token.text,
+          }),
+          hint,
+        );
       }
 
       const info = this.operatorInfo(left);
@@ -488,8 +503,8 @@ class Parser {
         this.error(
           "E106",
           token.span,
-          "关系运算符不支持链式书写，请拆分为两个方程",
-          "例如把 a == b == c 写成 a == b 且 b == c 两条语句。",
+          t("parser.relationChain"),
+          t("parser.relationChainHint"),
         );
       }
 
@@ -510,8 +525,8 @@ class Parser {
           this.error(
             "E106",
             this.peek().span,
-            "关系运算符不支持链式书写，请拆分为两个方程",
-            "例如把 a == b == c 写成 a == b 且 b == c 两条语句。",
+            t("parser.relationChain"),
+            t("parser.relationChainHint"),
           );
         }
       } else {
@@ -548,8 +563,8 @@ class Parser {
         this.error(
           "E101",
           token.span,
-          "数学模式下不支持并联运算符 “||”",
-          "如需电路并联，请先执行 mode circuit。",
+          t("parser.parallelInMath"),
+          t("parser.parallelInMathHint"),
         );
       }
       return { operator: "||", lbp: 25, rbp: 26, relation: false };
@@ -650,8 +665,8 @@ class Parser {
     }
     const close = this.expect(
       ")",
-      "函数调用缺少右括号 “)”",
-      `请补齐 ${callee.name}(...) 的右括号。`,
+      t("parser.callMissingParen"),
+      t("parser.callMissingParenHint", { name: callee.name }),
     );
     return {
       kind: "call",
@@ -670,7 +685,13 @@ class Parser {
     if (this.at("]")) {
       const close = this.next();
       this.diagnostics.push(
-        diagnostic("syntax", "E103", close.span, "索引不能为空", "例如 M[0, 1] 或 L[0]。"),
+        diagnostic(
+          "syntax",
+          "E103",
+          close.span,
+          t("parser.emptyIndex"),
+          t("parser.emptyIndexHint"),
+        ),
       );
       return {
         kind: "index",
@@ -691,7 +712,7 @@ class Parser {
       }
       break;
     }
-    const close = this.expect("]", "索引缺少右方括号 “]”", "例如 M[0, 1]。");
+    const close = this.expect("]", t("parser.indexMissingBracket"), t("parser.indexMissingBracketHint"));
     return {
       kind: "index",
       object,
@@ -705,7 +726,7 @@ class Parser {
     this.next(); // '.'
     const property = this.peek();
     if (property.kind !== "ident" || property.name === undefined) {
-      this.error("E104", property.span, "成员访问 “.” 后面需要属性名", "例如 eq.lhs、A.T、list.len。");
+      this.error("E104", property.span, t("parser.memberNeedsName"), t("parser.memberNeedsNameHint"));
     }
     this.next();
     return {
@@ -756,8 +777,8 @@ class Parser {
       const expression = this.parseExpr(0);
       const close = this.expect(
         ")",
-        "缺少右括号 “)”",
-        "请检查括号是否成对；括号未闭合时也可以换行继续输入。",
+        t("parser.missingRightParen"),
+        t("parser.missingRightParenHint"),
       );
       return {
         kind: "group",
@@ -773,13 +794,13 @@ class Parser {
     }
 
     if (token.kind === "eof") {
-      this.error("E103", token.span, "表达式缺少操作数", "这一行似乎还没有写完。");
+      this.error("E103", token.span, t("parser.missingOperand"), t("parser.missingOperandHint"));
     }
     this.error(
       "E103",
       token.span,
-      `这里需要一个表达式，却遇到了 “${token.text}”`,
-      "请检查是否漏写变量、数字或左括号。",
+      t("parser.expectedExpression", { token: token.text }),
+      t("parser.expectedExpressionHint"),
     );
   }
 
@@ -800,7 +821,7 @@ class Parser {
         break;
       }
     }
-    const close = this.expect("]", "列表缺少右方括号 “]”", "例如 [1, 2, 3]。");
+    const close = this.expect("]", t("parser.listMissingBracket"), t("parser.listMissingBracketHint"));
     return {
       kind: "list",
       items,
@@ -815,7 +836,7 @@ class Parser {
     if (!this.at("}")) {
       while (true) {
         const key = this.parseExpr(0);
-        this.expect(":", "字典条目缺少冒号 “:”", "例如 {x: 2, y: 3}。");
+        this.expect(":", t("parser.dictMissingColon"), t("parser.dictMissingColonHint"));
         const value = this.parseExpr(0);
         entries.push({
           key,
@@ -830,7 +851,7 @@ class Parser {
         break;
       }
     }
-    const close = this.expect("}", "字典缺少右花括号 “}”", "例如 {x: 2, y: 3}。");
+    const close = this.expect("}", t("parser.dictMissingBrace"), t("parser.dictMissingBraceHint"));
     return {
       kind: "dict",
       entries,

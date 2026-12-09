@@ -7,6 +7,7 @@
 
 import type { Span } from "./span.ts";
 import { diagnostic, type Diagnostic } from "./span.ts";
+import { t } from "../i18n";
 
 export type TokenKind = "ident" | "hist" | "number" | "string" | "op" | "punct" | "eof";
 
@@ -103,8 +104,8 @@ export function lex(source: string): LexResult {
             "syntax",
             "E102",
             { start, end: i },
-            "字符串没有闭合",
-            "请补上与之配对的引号。",
+            t("lexer.unterminatedString"),
+            t("lexer.unterminatedStringHint"),
           ),
         );
       }
@@ -130,8 +131,8 @@ export function lex(source: string): LexResult {
             "syntax",
             "E102",
             { start, end: i },
-            "反引号转义的符号没有闭合",
-            "请补上结尾的反引号 `。",
+            t("lexer.unterminatedEscape"),
+            t("lexer.unterminatedEscapeHint"),
           ),
         );
       }
@@ -258,8 +259,8 @@ export function lex(source: string): LexResult {
         "syntax",
         "E101",
         { start, end: i },
-        `无法识别的字符 “${ch}”`,
-        "请删除该字符或改用合法的运算符 / 标识符。",
+        t("lexer.unexpectedChar", { char: ch }),
+        t("lexer.unexpectedCharHint"),
       ),
     );
   }

@@ -68,13 +68,18 @@ export interface RegistryEntry {
   readonly releasedInMode?: ReplMode;
 }
 
-export type CourseTag = "calculus" | "linear-algebra" | "equations" | "circuits";
+export type CourseTag =
+  | "calculus"
+  | "linear-algebra"
+  | "equations"
+  | "circuits"
+  | "plotting";
 
 export interface CourseTagDefinition {
   readonly id: CourseTag;
   readonly label: string;
   readonly shortLabel: string;
-  readonly tone: "sky" | "mint" | "amber" | "orange";
+  readonly tone: "sky" | "mint" | "amber" | "orange" | "violet";
 }
 
 export const COURSE_TAGS: readonly CourseTagDefinition[] = [
@@ -82,6 +87,7 @@ export const COURSE_TAGS: readonly CourseTagDefinition[] = [
   { id: "linear-algebra", label: "线性代数", shortLabel: "线代", tone: "mint" },
   { id: "equations", label: "方程与化简", shortLabel: "方程", tone: "amber" },
   { id: "circuits", label: "电路分析", shortLabel: "电路", tone: "orange" },
+  { id: "plotting", label: "图像与可视化", shortLabel: "图像", tone: "violet" },
 ];
 
 export const COURSE_TAG_IDS: readonly CourseTag[] = COURSE_TAGS.map((course) => course.id);
@@ -165,6 +171,7 @@ const CALC: readonly CourseTag[] = ["calculus"];
 const LIN: readonly CourseTag[] = ["linear-algebra"];
 const EQ: readonly CourseTag[] = ["equations"];
 const CIRC: readonly CourseTag[] = ["circuits"];
+const PLOT: readonly CourseTag[] = ["plotting"];
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Keywords and meta statements
@@ -599,6 +606,220 @@ export const FUNCTIONS: readonly RegistryEntry[] = [
   fn("rhs", "提取方程 / 不等式右端", EQ, 58, [
     sig("rhs(rel)", "expr", [p("rel", "Relation", "方程或不等式", { kind: "expr" })]),
   ], { aliases: [] }),
+
+  // 7.6 interactive plots (Zym JIT fast channel)
+  fn(
+    "plot",
+    "交互式二维曲线：自动提取自由参数为实时滑块",
+    PLOT,
+    76,
+    [
+      sig(
+        "plot(target, x, xmin=-10, xmax=10, params={})",
+        "plot",
+        [
+          p(
+            "target",
+            { kind: "union", options: ["Expr", { kind: "list", elem: "Expr", allowSingleton: true }] },
+            "一个或多个以 x 为自变量的表达式",
+            { kind: "expr" },
+          ),
+          SYM("x", "自变量（纯符号）"),
+          p("xmin", "Expr", "左端点（可写 -2*pi 等表达式）", {
+            optional: true,
+            defaultText: "-10",
+            kind: "point",
+          }),
+          p("xmax", "Expr", "右端点", {
+            optional: true,
+            defaultText: "10",
+            kind: "point",
+          }),
+          p("params", "DictExpr", "自由参数初值，如 {a: 1, w: 3}", {
+            optional: true,
+            kind: "mapping",
+          }),
+        ],
+      ),
+    ],
+    {
+      binding: "adapter",
+      engineNote: "Zym 多输出融合编译（compile + createRealSession），拖滑块/缩放只走 samplePlot 重采样。",
+      limitations: [
+        "含未闭式积分、RootOf 或用户自定义函数的表达式无法编译为 JIT 内核（E503），请先化简或改写为闭式表达式。",
+      ],
+    },
+  ),
+  fn(
+    "bode",
+    "电路频响 Bode 图：幅频（dB）与相频（°）双图联动",
+    ["circuits", "plotting"],
+    72,
+    [
+      sig(
+        "bode(target, s, fmin=10, fmax=1e6, params={})",
+        "plot",
+        [
+          p(
+            "target",
+            { kind: "union", options: ["Expr", { kind: "list", elem: "Expr", allowSingleton: true }] },
+            "以复频变量 s 表示的传递函数 / 阻抗",
+            { kind: "expr" },
+          ),
+          SYM("s", "复频变量（纯符号）"),
+          p("fmin", "Expr", "起始频率 (Hz)", {
+            optional: true,
+            defaultText: "10",
+            kind: "point",
+          }),
+          p("fmax", "Expr", "终止频率 (Hz)", {
+            optional: true,
+            defaultText: "1e6",
+            kind: "point",
+          }),
+          p("params", "DictExpr", "器件参数初值，如 {R: 1000, C: 1e-6}", {
+            optional: true,
+            kind: "mapping",
+          }),
+        ],
+      ),
+    ],
+    {
+      binding: "adapter",
+      engineNote: "对数等比采样 f∈[fmin,fmax]，代入 s=j·2πf 复数求值；器件参数默认对数滑块。",
+      limitations: [
+        "复数通道不支持微 JIT 时自动回退为 Zym 解释器 sweep；数值仍然零重编。",
+      ],
+    },
+  ),
+  fn(
+    "plot3d",
+    "交互式 3D 曲面：64×64 Zym JIT 网格 + 实时参数滑块",
+    PLOT,
+    70,
+    [
+      sig(
+        "plot3d(f, x, y, params={})",
+        "plot",
+        [
+          EXPR("f", "以 x、y 为自变量的曲面高度表达式"),
+          SYM("x", "第一个自变量（默认 [-5, 5]）"),
+          SYM("y", "第二个自变量（默认 [-5, 5]）"),
+          p("params", "DictExpr", "自由参数初值，如 {t: 0}", {
+            optional: true,
+            kind: "mapping",
+          }),
+        ],
+      ),
+      sig(
+        "plot3d(f, x, xmin, xmax, y, ymin, ymax, params={})",
+        "plot",
+        [
+          EXPR("f", "以 x、y 为自变量的曲面高度表达式"),
+          SYM("x", "第一个自变量"),
+          EXPR("xmin", "x 左端点"),
+          EXPR("xmax", "x 右端点"),
+          SYM("y", "第二个自变量"),
+          EXPR("ymin", "y 下端点"),
+          EXPR("ymax", "y 上端点"),
+          p("params", "DictExpr", "自由参数初值", {
+            optional: true,
+            kind: "mapping",
+          }),
+        ],
+      ),
+    ],
+    {
+      binding: "adapter",
+      engineNote: "vars=[x,y] 的 4096 点 SoA 网格一次性 JIT 求值，滑块只重采样不重编译。",
+      limitations: [
+        "3D 曲面使用 WebGL；浏览器禁用 WebGL 时会显示加载/渲染错误提示。",
+        "含未闭式积分、RootOf 或用户函数的表达式无法编译为 JIT 内核（E503）。",
+      ],
+    },
+  ),
+  fn(
+    "polar",
+    "极坐标曲线 r(θ)：支持多条曲线叠加与负半径转换",
+    PLOT,
+    66,
+    [
+      sig(
+        "polar(target, theta, tmin=0, tmax=2*pi, params={})",
+        "plot",
+        [
+          p(
+            "target",
+            { kind: "union", options: ["Expr", { kind: "list", elem: "Expr", allowSingleton: true }] },
+            "一个或多个半径表达式 r(θ)",
+            { kind: "expr" },
+          ),
+          SYM("theta", "极角变量（弧度）"),
+          p("tmin", "Expr", "起始角", {
+            optional: true,
+            defaultText: "0",
+            kind: "point",
+          }),
+          p("tmax", "Expr", "终止角", {
+            optional: true,
+            defaultText: "2*pi",
+            kind: "point",
+          }),
+          p("params", "DictExpr", "自由参数初值，如 {a: 1}", {
+            optional: true,
+            kind: "mapping",
+          }),
+        ],
+      ),
+    ],
+    {
+      binding: "adapter",
+      engineNote: "vars=[theta] 的 720 点多输出融合编译；r<0 在渲染层转为 |r|、θ+π。",
+    },
+  ),
+  fn(
+    "contour",
+    "交互式等高线 / 热力图：64×64 Zym JIT 网格",
+    PLOT,
+    62,
+    [
+      sig(
+        "contour(f, x, y, params={})",
+        "plot",
+        [
+          EXPR("f", "以 x、y 为自变量的标量场表达式"),
+          SYM("x", "第一个自变量（默认 [-5, 5]）"),
+          SYM("y", "第二个自变量（默认 [-5, 5]）"),
+          p("params", "DictExpr", "自由参数初值", {
+            optional: true,
+            kind: "mapping",
+          }),
+        ],
+      ),
+      sig(
+        "contour(f, x, xmin, xmax, y, ymin, ymax, params={})",
+        "plot",
+        [
+          EXPR("f", "以 x、y 为自变量的标量场表达式"),
+          SYM("x", "第一个自变量"),
+          EXPR("xmin", "x 左端点"),
+          EXPR("xmax", "x 右端点"),
+          SYM("y", "第二个自变量"),
+          EXPR("ymin", "y 下端点"),
+          EXPR("ymax", "y 上端点"),
+          p("params", "DictExpr", "自由参数初值", {
+            optional: true,
+            kind: "mapping",
+          }),
+        ],
+      ),
+    ],
+    {
+      binding: "adapter",
+      engineNote: "与 plot3d 共用 64×64 SoA 网格 JIT；NaN 点自动断开。",
+      limitations: ["含未闭式积分、RootOf 或用户函数的表达式无法编译为 JIT 内核（E503）。"],
+    },
+  ),
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────

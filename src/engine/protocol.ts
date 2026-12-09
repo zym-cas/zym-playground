@@ -9,7 +9,7 @@
 
 import type { ReplMode } from "../lang/ast.ts";
 import type { Diagnostic } from "../lang/span.ts";
-import type { MetaOutcome, ValueKind } from "../lang/types.ts";
+import type { MetaOutcome, PlotSamplePayload, ValueKind } from "../lang/types.ts";
 import type { ValueShape } from "../lang/format.ts";
 import type { DocBlockResult } from "./documentEval.ts";
 
@@ -102,6 +102,8 @@ export interface InitRequest {
   readonly requestId: RequestId;
   readonly protocolVersion: number;
   readonly mode: ReplMode;
+  /** BCP 47 locale used for every diagnostic/note produced in the Worker. */
+  readonly locale?: string;
   readonly wasmUrl?: string;
 }
 
@@ -195,6 +197,15 @@ export interface SnapshotResponse {
   readonly vars: VarsSnapshot;
 }
 
+/**
+ * Fire-and-forget language switch. The next evaluation (and every diagnostic
+ * produced afterwards) uses the new locale. No response is sent.
+ */
+export interface SetLocaleRequest {
+  readonly type: "set-locale";
+  readonly locale: string;
+}
+
 export type ReplayStepKind = "expr" | "assignment" | "fn" | "assume" | "unassume" | "del" | "mode";
 
 export interface ReplayStep {
@@ -222,6 +233,27 @@ export interface ReplayResponse {
   readonly elapsedMs: number;
 }
 
+/**
+ * Interaction fast path for a compiled plot. It never triggers a document
+ * evaluation: the Worker only rewrites pinned parameter scalars and the input
+ * plane, then runs the already-compiled kernel.
+ */
+export interface SamplePlotRequest {
+  readonly type: "sample-plot";
+  readonly requestId: RequestId;
+  readonly plotId: string;
+  readonly domain: readonly [number, number];
+  readonly params: Readonly<Record<string, number>>;
+  readonly points?: number;
+}
+
+export interface SamplePlotResponse {
+  readonly type: "sample-plot";
+  readonly requestId: RequestId;
+  readonly payload: PlotSamplePayload | null;
+  readonly error: Diagnostic | null;
+}
+
 export interface RequestErrorResponse {
   readonly type: "request-error";
   readonly requestId: RequestId;
@@ -240,7 +272,9 @@ export type MainToWorkerMessage =
   | ResetRequest
   | SetModeRequest
   | SnapshotRequest
-  | ReplayRequest;
+  | ReplayRequest
+  | SamplePlotRequest
+  | SetLocaleRequest;
 
 export type WorkerToMainMessage =
   | ReadyResponse
@@ -250,5 +284,6 @@ export type WorkerToMainMessage =
   | SetModeResponse
   | SnapshotResponse
   | ReplayResponse
+  | SamplePlotResponse
   | RequestErrorResponse
   | WorkerFatalError;

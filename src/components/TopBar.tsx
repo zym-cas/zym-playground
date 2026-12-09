@@ -11,6 +11,7 @@ import {
   BookOpenText,
   ChevronDown,
   Eraser,
+  Languages,
   Layers,
   Moon,
   Sigma,
@@ -21,6 +22,8 @@ import {
 import { useEffect, useRef, useState } from "react";
 
 import { SHEET_EXAMPLES } from "../examples.ts";
+import { exampleDescription, exampleTitle } from "../i18n/content";
+import { useI18n } from "../i18n/I18nProvider";
 import type { ReplMode } from "../lang/ast.ts";
 import type { DrawerTab } from "../types.ts";
 
@@ -65,6 +68,7 @@ export function TopBar({
   onPickExample,
   onClear,
 }: TopBarProps) {
+  const { t, locale, locales, setLocale } = useI18n();
   const [examplesOpen, setExamplesOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -105,35 +109,35 @@ export function TopBar({
 
         <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden />
 
-        <div className="zym-mode-switch" role="group" aria-label="演算模式">
+        <div className="zym-mode-switch" role="group" aria-label={t("topbar.modeGroup")}>
           <button
             type="button"
             data-active={mode === "math"}
             data-mode="math"
             aria-pressed={mode === "math"}
-            title="i 为虚数单位，|| 为逻辑或"
+            title={t("topbar.mathTitle")}
             onClick={() => onModeChange("math")}
           >
             <Sigma aria-hidden />
-            数学
+            {t("topbar.math")}
           </button>
           <button
             type="button"
             data-active={mode === "circuit"}
             data-mode="circuit"
             aria-pressed={mode === "circuit"}
-            title="|| 启用为并联运算符，i 释放为电流符号"
+            title={t("topbar.circuitTitle")}
             onClick={() => onModeChange("circuit")}
           >
             <Zap aria-hidden />
-            电路
+            {t("topbar.circuit")}
           </button>
         </div>
 
         <div className="ml-auto flex min-w-0 items-center gap-1">
           {!engineReady ? (
             <span className="mr-1 hidden whitespace-nowrap text-[12px] text-muted md:inline">
-              正在加载引擎…
+              {t("topbar.loading")}
             </span>
           ) : null}
 
@@ -146,10 +150,10 @@ export function TopBar({
               aria-expanded={examplesOpen}
               data-active={examplesOpen}
               onClick={() => setExamplesOpen((value) => !value)}
-              title="载入一份多行演算示例"
+              title={t("topbar.examplesTitle")}
             >
               <Layers aria-hidden />
-              <span className="hidden sm:inline">示例</span>
+              <span className="hidden sm:inline">{t("topbar.examples")}</span>
               <ChevronDown
                 className="hidden sm:inline"
                 aria-hidden
@@ -158,7 +162,7 @@ export function TopBar({
             </button>
 
             {examplesOpen ? (
-              <div ref={menuRef} className="zym-menu" role="menu" aria-label="示例演算本">
+              <div ref={menuRef} className="zym-menu" role="menu" aria-label={t("topbar.examplesMenu")}>
                 {SHEET_EXAMPLES.map((example) => (
                   <button
                     key={example.id}
@@ -170,8 +174,8 @@ export function TopBar({
                       onPickExample(example.id);
                     }}
                   >
-                    <span className="zym-menu__title">{example.title}</span>
-                    <span className="zym-menu__desc">{example.description}</span>
+                    <span className="zym-menu__title">{exampleTitle(example)}</span>
+                    <span className="zym-menu__desc">{exampleDescription(example)}</span>
                   </button>
                 ))}
               </div>
@@ -183,11 +187,11 @@ export function TopBar({
             className="zym-tool-btn"
             data-active={activeDrawer === "courses"}
             aria-pressed={activeDrawer === "courses"}
-            title="语法速查 · Ctrl/⌘+K"
+            title={t("topbar.referenceTitle")}
             onClick={() => onToggleDrawer(activeDrawer === "courses" ? null : "courses")}
           >
             <BookOpenText aria-hidden />
-            <span className="hidden md:inline">语法速查</span>
+            <span className="hidden md:inline">{t("topbar.reference")}</span>
           </button>
 
           <button
@@ -195,20 +199,37 @@ export function TopBar({
             className="zym-tool-btn"
             data-active={activeDrawer === "vars"}
             aria-pressed={activeDrawer === "vars"}
-            title="当前文档的变量与假设"
+            title={t("topbar.variablesTitle")}
             onClick={() => onToggleDrawer(activeDrawer === "vars" ? null : "vars")}
           >
             <Variable aria-hidden />
-            <span className="tabular-nums">变量({variableCount})</span>
+            <span className="tabular-nums">{t("topbar.variables", { count: variableCount })}</span>
           </button>
+
+          {locales.length > 1 ? (
+            <span className="zym-tool-btn zym-locale" title={t("topbar.languageTitle")}>
+              <Languages aria-hidden />
+              <select
+                value={locale}
+                aria-label={t("topbar.language")}
+                onChange={(event) => setLocale(event.target.value)}
+              >
+                {locales.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </span>
+          ) : null}
 
           <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden />
 
           <button
             type="button"
             className="zym-tool-btn"
-            aria-label={theme === "light" ? "切换到暗色模式" : "切换到浅色模式"}
-            title={theme === "light" ? "切换到暗色模式" : "切换到浅色模式"}
+            aria-label={theme === "light" ? t("topbar.themeToDark") : t("topbar.themeToLight")}
+            title={theme === "light" ? t("topbar.themeToDark") : t("topbar.themeToLight")}
             onClick={() => onThemeChange(theme === "light" ? "dark" : "light")}
           >
             {theme === "light" ? <Moon aria-hidden /> : <Sun aria-hidden />}
@@ -218,7 +239,7 @@ export function TopBar({
             type="button"
             className="zym-tool-btn"
             data-active={confirmClear}
-            title={confirmClear ? "再次点击确认清空整张演算纸" : "清空整张演算纸"}
+            title={confirmClear ? t("topbar.clearConfirmTitle") : t("topbar.clearTitle")}
             onClick={() => {
               if (confirmClear) {
                 setConfirmClear(false);
@@ -230,7 +251,7 @@ export function TopBar({
           >
             <Eraser aria-hidden />
             <span className={confirmClear ? "text-danger" : "hidden sm:inline"}>
-              {confirmClear ? "确认清空" : "清空"}
+              {confirmClear ? t("topbar.clearConfirm") : t("topbar.clear")}
             </span>
           </button>
         </div>

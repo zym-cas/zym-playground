@@ -52,7 +52,10 @@
 .zym-sheet__body {
   display: grid;
   flex: 1 1 auto;
-  grid-template-columns: var(--split, 56%) 5px minmax(0, 1fr);
+  /* The visible divider is exactly 1px; the drag handle extends 4px into each
+     column through `::after`, so active-line bands meet the line with no
+     white gutter. */
+  grid-template-columns: var(--split, 56%) 1px minmax(0, 1fr);
   align-items: stretch;
 }
 
@@ -62,32 +65,28 @@
   background: var(--bg-editor);
 }
 
-/* 5px 的抓取区，中间只画 1px 结构线：视觉干净，鼠标也好抓。 */
+/* 1px 结构线；::after 提供 9px 的抓取区，视觉与命中分离。 */
 .zym-sheet__divider {
   position: relative;
-  background: transparent;
+  z-index: 6;
+  background: var(--border);
   cursor: col-resize;
   touch-action: none;
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
-.zym-sheet__divider::before {
+.zym-sheet__divider::after {
   content: "";
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 2px;
-  width: 1px;
-  background: var(--border);
-  transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    width var(--duration-fast) var(--ease-standard),
-    left var(--duration-fast) var(--ease-standard);
+  left: -4px;
+  right: -4px;
+  background: transparent;
 }
 
-.zym-sheet__divider:hover::before,
-.zym-sheet__divider:active::before {
-  left: 1px;
-  width: 3px;
+.zym-sheet__divider:hover,
+.zym-sheet__divider:active {
   background: color-mix(in srgb, var(--accent) 55%, var(--border));
 }
 
@@ -124,7 +123,12 @@ body.zym-resizing {
 }
 
 .zym-result-content {
+  display: flow-root;
   min-width: 0;
+  /* One source line's height. Combined with the baseline-accurate KaTeX box
+     (the overshoot padding is cancelled by a negative margin in ResultRow),
+     ordinary single-line formulas sit exactly on the code text's baseline. */
+  min-height: var(--editor-line-px);
 }
 
 .zym-result-math {
@@ -193,6 +197,346 @@ body.zym-resizing {
   font-family: var(--font-code);
   font-size: 13px;
   line-height: var(--editor-line-px);
+}
+
+/* ==========================================================================
+   交互式绘图卡（纯 Canvas，无图表库）
+   ========================================================================== */
+
+.zym-plot-card {
+  position: relative;
+  margin: 1px 0 5px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-editor);
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+
+.zym-plot-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 8px 2px 12px;
+}
+
+.zym-plot-legend {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  min-width: 0;
+}
+
+.zym-plot-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.zym-plot-legend__swatch {
+  flex: none;
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.zym-plot-legend__label {
+  max-width: 240px;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: 11.5px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zym-plot-tools {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.zym-plot-card:hover .zym-plot-tools,
+.zym-plot-card:focus-within .zym-plot-tools {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .zym-plot-tools {
+    opacity: 1;
+  }
+}
+
+.zym-plot-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.zym-plot-tool:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.zym-plot-tool svg {
+  width: 14px;
+  height: 14px;
+}
+
+.zym-plot-canvas {
+  display: block;
+  max-width: 100%;
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+}
+
+/* —— Tier-2：Plotly 宿主与懒加载占位 —— */
+.zym-plotly-host {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.zym-plotly {
+  width: 100%;
+  overflow: hidden;
+}
+
+.zym-plotly .modebar {
+  right: 8px !important;
+  top: 4px !important;
+  display: flex;
+  gap: 1px;
+}
+
+.zym-plotly .modebar-btn path {
+  fill: var(--ink-muted);
+}
+
+.zym-plotly .modebar-btn:hover path {
+  fill: var(--ink);
+}
+
+.zym-plot-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  background: var(--bg-editor);
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  text-align: center;
+}
+
+.zym-plot-loading__bar {
+  width: 26px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  animation: zymPlotLoading 900ms var(--ease-standard) infinite alternate;
+}
+
+.zym-plot-loading--error {
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+.zym-plot-loading__detail {
+  max-width: 90%;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes zymPlotLoading {
+  from {
+    transform: translateX(-6px);
+    opacity: 0.45;
+  }
+  to {
+    transform: translateX(6px);
+    opacity: 1;
+  }
+}
+
+.zym-bode {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 0 18px;
+}
+
+.zym-bode-tooltip {
+  position: absolute;
+  top: 10px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-raised) 94%, transparent);
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: 11px;
+  line-height: 16px;
+  pointer-events: none;
+}
+
+.zym-bode-xlabel {
+  position: absolute;
+  right: 16px;
+  bottom: 1px;
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: 10.5px;
+}
+
+.zym-plot-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 18px;
+  padding: 0 12px 6px;
+}
+
+.zym-plot-metric {
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: 10.5px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.zym-plot-error {
+  flex: 1;
+  overflow: hidden;
+  color: var(--danger);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zym-plot-params {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px 8px;
+  border-top: 1px solid var(--border);
+  background: transparent;
+}
+
+.zym-plot-param {
+  display: grid;
+  grid-template-columns: minmax(20px, max-content) 88px minmax(56px, 1fr) 74px 8px 74px 32px;
+  align-items: center;
+  gap: 6px;
+}
+
+.zym-plot-param__name {
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zym-plot-param__value,
+.zym-plot-param__bound {
+  box-sizing: border-box;
+  width: 100%;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.zym-plot-param__value::-webkit-inner-spin-button,
+.zym-plot-param__value::-webkit-outer-spin-button,
+.zym-plot-param__bound::-webkit-inner-spin-button,
+.zym-plot-param__bound::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.zym-plot-param__value:focus,
+.zym-plot-param__bound:focus {
+  border-color: var(--border-strong);
+  outline: none;
+}
+
+.zym-plot-param__slider {
+  width: 100%;
+  height: 3px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.zym-plot-param__dash {
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: 10.5px;
+  text-align: center;
+}
+
+.zym-plot-param__scale {
+  width: 32px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.zym-plot-param__scale:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
 }
 
 /* —— 行尾极简动作：默认透明，hover 时浮现 —— */
@@ -345,6 +689,26 @@ body.zym-resizing {
 .zym-tool-btn svg {
   width: 14px;
   height: 14px;
+}
+
+/* 语言切换：复用工具按钮的尺寸与配色，select 去掉原生边框。 */
+.zym-locale {
+  padding-right: 2px;
+}
+
+.zym-locale select {
+  max-width: 104px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+}
+
+.zym-locale select:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .zym-mode-switch {
@@ -562,11 +926,30 @@ body.zym-resizing {
   .zym-operator::-webkit-scrollbar {
     display: none;
   }
+
+  /* Plots keep the value + slider + scale control; min / max stay editable on
+     desktop, where the result column is wide enough for the full row. */
+  .zym-plot-param {
+    grid-template-columns: minmax(18px, max-content) 78px minmax(48px, 1fr) 30px;
+  }
+
+  .zym-plot-param__bound,
+  .zym-plot-param__dash {
+    display: none;
+  }
+
+  .zym-plot-legend__label {
+    max-width: 160px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .zym-result-block {
     transition: none;
+  }
+
+  .zym-plot-loading__bar {
+    animation: none;
   }
 
   .zym-menu,

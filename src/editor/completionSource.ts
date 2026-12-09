@@ -20,6 +20,8 @@ import {
   type RegistryEntry,
   type RegistryParam,
 } from "../lang/registry";
+import { entrySummary } from "../i18n/content";
+import { t } from "../i18n";
 import type { ReplMode } from "../lang/ast";
 
 /** Editor-local half-open range (kept for the completion popup geometry). */
@@ -389,6 +391,7 @@ export function buildSignatureHint(
     name: entry.name,
     display: signature.display,
     params: signature.params,
+    signatureIndex: entry.signatures.indexOf(signature),
     activeParam: Math.max(0, activeParam),
     course: entry.courses[0] ?? null,
   };
@@ -409,7 +412,12 @@ export function courseTagDefinition(course: CourseTag | null): CourseTagDefiniti
 
 /** 把 `${1:default}` 风格占位转换成候选上屏模板。 */
 function snippetField(index: number, param: RegistryParam): string {
-  const fallback = param.defaultText ? `${param.name}=${param.defaultText}` : param.name;
+  // Optional arguments insert their *value*: `xmin=-10` would be invalid
+  // ZymLang inside a positional call. Dictionary slots start as `{}` so the
+  // inserted call parses before the user fills anything in.
+  const fallback =
+    param.defaultText ??
+    (param.type === "DictExpr" ? "{}" : param.name);
   return `\${${index + 1}:${fallback}}`;
 }
 
@@ -520,7 +528,7 @@ export function createCompletionSource(config: CompletionConfig = {}): Completio
         push({
           label: entry.name,
           kind: entry.namespace,
-          detail: entry.summary,
+          detail: entrySummary(entry),
           signature: entry.signatures[0]?.display ?? "",
           course: entry.courses[0] ?? null,
           weight,
@@ -536,7 +544,7 @@ export function createCompletionSource(config: CompletionConfig = {}): Completio
         push({
           label: "_",
           kind: "variable",
-          detail: "最近一次输出（只读）",
+          detail: t("editor.completion.recentOutput"),
           signature: "",
           course: null,
           weight: 125,
@@ -553,7 +561,7 @@ export function createCompletionSource(config: CompletionConfig = {}): Completio
       push({
         label: name,
         kind: "function",
-        detail: "用户函数",
+        detail: t("editor.completion.userFunction"),
         signature: `${name}(...)`,
         course: null,
         weight: query.insideCallArgs ? 122 : 102,
@@ -570,7 +578,7 @@ export function createCompletionSource(config: CompletionConfig = {}): Completio
         push({
           label: name,
           kind: "variable",
-          detail: "已定义变量",
+          detail: t("editor.completion.definedVariable"),
           signature: "",
           course: null,
           weight: query.insideCallArgs ? 118 : 98,
@@ -594,7 +602,7 @@ export function createCompletionSource(config: CompletionConfig = {}): Completio
         push({
           label: name,
           kind: "symbol",
-          detail: "自由符号",
+          detail: t("editor.completion.freeSymbol"),
           signature: "",
           course: null,
           weight: 108,

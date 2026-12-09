@@ -17,6 +17,7 @@ import {
   isReservedName,
   lookupBuiltin,
 } from "./registry.ts";
+import { t } from "../i18n";
 import { fail, type Diagnostic, type Span } from "./span.ts";
 import { applyBinary, applyRelation, applyUnary } from "./operators.ts";
 import type {
@@ -156,7 +157,13 @@ export class Evaluator {
         const seen = new Set<string>();
         for (const param of statement.params) {
           if (seen.has(param.name)) {
-            fail("type", "E203", param.span, `参数 “${param.name}” 重复`, "函数参数名必须互不相同。");
+            fail(
+              "type",
+              "E203",
+              param.span,
+              t("evaluator.duplicateParam", { param: param.name }),
+              t("evaluator.duplicateParamHint"),
+            );
           }
           seen.add(param.name);
         }
@@ -181,7 +188,7 @@ export class Evaluator {
         return {
           status: "meta",
           meta: { kind: "del", removed: result.removed, missing: result.missing },
-          unit: { kind: "unit", note: "已更新绑定" },
+          unit: { kind: "unit", note: t("evaluator.note.bound") },
         };
       }
       case "mode": {
@@ -189,14 +196,22 @@ export class Evaluator {
         return {
           status: "meta",
           meta: { kind: "mode", mode: statement.mode },
-          unit: { kind: "unit", note: `已切换到${statement.mode === "circuit" ? "电路" : "数学"}模式` },
+          unit: {
+            kind: "unit",
+            note: t("evaluator.note.mode", {
+              mode:
+                statement.mode === "circuit"
+                  ? t("evaluator.mode.circuit")
+                  : t("evaluator.mode.math"),
+            }),
+          },
         };
       }
       case "help":
         return {
           status: "meta",
           meta: { kind: "help", topic: statement.topic },
-          unit: { kind: "unit", note: "已打开语法速查" },
+          unit: { kind: "unit", note: t("evaluator.note.help") },
         };
       case "assume":
         return this.evalAssume(statement.items);
@@ -214,7 +229,7 @@ export class Evaluator {
         return {
           status: "assumption",
           changes,
-          unit: { kind: "unit", note: "已撤销假设" },
+          unit: { kind: "unit", note: t("evaluator.note.unassume") },
         };
       }
     }
@@ -253,7 +268,7 @@ export class Evaluator {
     return {
       status: "assumption",
       changes,
-      unit: { kind: "unit", note: "已记录假设" },
+      unit: { kind: "unit", note: t("evaluator.note.assume") },
     };
   }
 
@@ -262,18 +277,18 @@ export class Evaluator {
       const entry = lookupBuiltin(name);
       const kind =
         entry === undefined
-          ? "保留名"
+          ? t("analyzer.kind.reserved")
           : entry.namespace === "function"
-            ? "内置函数"
+            ? t("analyzer.kind.builtinFunction")
             : entry.namespace === "constant"
-              ? "内置常量"
-              : "关键字";
+              ? t("analyzer.kind.builtinConstant")
+              : t("analyzer.kind.keyword");
       fail(
         "static",
         "E201",
         span,
-        `${name} 是${kind}，不能作为变量名赋值`,
-        "如确实需要同名符号，请使用反引号转义，例如 `i`。",
+        t("analyzer.cannotAssign", { name, kind }),
+        t("analyzer.cannotAssignHint"),
       );
     }
   }
@@ -294,9 +309,9 @@ export class Evaluator {
             "E401",
             expr.span,
             expr.target === "last"
-              ? "现在还没有可引用的历史结果 _"
-              : `还没有第 ${expr.target} 条历史结果 _${expr.target}`,
-            "请先执行一条表达式，或用 _1 … _n 回溯更早的输出。",
+              ? t("evaluator.noHistory")
+              : t("evaluator.missingHistory", { target: expr.target }),
+            t("evaluator.historyHint"),
           );
         }
         return value;
@@ -377,8 +392,14 @@ export class Evaluator {
           "static",
           "E202",
           expr.span,
-          `${expr.name} 是${entry.namespace === "function" ? "函数" : "关键字"}而非符号`,
-          `是否想写 ${expr.name}(...)?`,
+          t("analyzer.builtinNotSymbol", {
+            name: expr.name,
+            kind:
+              entry.namespace === "function"
+                ? t("analyzer.kind.function")
+                : t("analyzer.kind.keyword"),
+          }),
+          t("analyzer.builtinNotSymbolHint", { name: expr.name }),
         );
       }
       if (entry.namespace === "constant" && released) {
@@ -411,8 +432,8 @@ export class Evaluator {
         "static",
         "E202",
         expr.span,
-        `${name} 是关键字 / 常量，不是可调用函数`,
-        `请检查 ${name}(...) 的写法。`,
+        t("evaluator.notCallable", { name }),
+        t("analyzer.notCallableHint", { name }),
       );
     }
 
@@ -420,8 +441,8 @@ export class Evaluator {
       "static",
       "E202",
       expr.callee.span,
-      `${name} 不是已知函数`,
-      `若表示乘法请写 ${name} * (...)；若想定义函数请写 ${name}(t) = ...。`,
+      t("evaluator.unknownFunction", { name }),
+      t("evaluator.unknownFunctionHint", { name }),
     );
   }
 
@@ -435,8 +456,15 @@ export class Evaluator {
         "static",
         "E203",
         span,
-        `${fn.name ?? "函数"} 期望 ${fn.params.length} 个参数，但收到 ${args.length} 个`,
-        `函数定义：${fn.name ?? "f"}(${fn.params.join(", ")})。`,
+        t("analyzer.wrongArity", {
+          name: fn.name ?? t("analyzer.kind.function"),
+          expected: fn.params.length,
+          actual: args.length,
+        }),
+        t("evaluator.functionDefinition", {
+          name: fn.name ?? "f",
+          params: fn.params.join(", "),
+        }),
       );
     }
     if (this.callDepth >= MAX_CALL_DEPTH) {
@@ -444,8 +472,8 @@ export class Evaluator {
         "domain",
         "E405",
         span,
-        `递归调用深度超过 ${MAX_CALL_DEPTH}`,
-        "请检查函数是否存在无限递归，或减少递归层数。",
+        t("evaluator.recursionDepth", { depth: MAX_CALL_DEPTH }),
+        t("evaluator.recursionDepthHint"),
       );
     }
 
@@ -468,8 +496,13 @@ export class Evaluator {
         "type",
         "E305",
         span,
-        `${value.kind === "equation" ? "等式" : "不等式"}只支持 .lhs 与 .rhs`,
-        `收到 .${property}。`,
+        t("evaluator.relationMembers", {
+          kind:
+            value.kind === "equation"
+              ? t("evaluator.kind.equation")
+              : t("evaluator.kind.inequality"),
+        }),
+        t("evaluator.receivedMember", { property }),
       );
     }
     if (value.kind === "matrix") {
@@ -483,15 +516,15 @@ export class Evaluator {
         "type",
         "E305",
         span,
-        `矩阵不支持成员 .${property}`,
-        "可用成员：.rows、.cols、.T。",
+        t("evaluator.matrixMembers", { property }),
+        t("evaluator.matrixMembersHint"),
       );
     }
     if (value.kind === "list") {
       if (property === "len") {
         return { kind: "expr", expr: this.port.integer(value.items.length) };
       }
-      fail("type", "E305", span, `列表不支持成员 .${property}`, "可用成员：.len。");
+      fail("type", "E305", span, t("evaluator.listMembers", { property }), t("evaluator.listMembersHint"));
     }
     if (value.kind === "dict") {
       if (property === "len") {
@@ -507,11 +540,17 @@ export class Evaluator {
         "type",
         "E305",
         span,
-        `字典不支持成员 .${property}`,
-        "可用成员：.len、.keys、.values。",
+        t("evaluator.dictMembers", { property }),
+        t("evaluator.dictMembersHint"),
       );
     }
-    fail("type", "E305", span, `该值没有成员 .${property}`, "成员访问只适用于等式、矩阵、列表与字典。");
+    fail(
+      "type",
+      "E305",
+      span,
+      t("evaluator.noMembers", { property }),
+      t("evaluator.noMembersHint"),
+    );
   }
 
   private evalIndex(value: ZymValue, indices: readonly ZymValue[], span: Span): ZymValue {
@@ -530,40 +569,46 @@ export class Evaluator {
         const col = this.normalizeIndex(numbers[1]!, value.cols, span);
         return { kind: "expr", expr: this.port.matrixGet(value.mat, row, col) };
       }
-      fail("domain", "E401", span, "矩阵索引需要 1 个或 2 个下标", "例如 M[0] 或 M[0, 1]。");
+      fail(
+      "domain",
+      "E401",
+      span,
+      t("evaluator.matrixIndexArity"),
+      t("evaluator.matrixIndexArityHint"),
+    );
     }
     if (value.kind === "list") {
       if (indices.length !== 1) {
-        fail("domain", "E401", span, "列表索引需要恰好 1 个下标", "例如 L[0]。");
+        fail("domain", "E401", span, t("evaluator.listIndexArity"), t("evaluator.listIndexArityHint"));
       }
       const index = this.normalizeIndex(this.integerIndex(indices[0]!, span), value.items.length, span);
       return value.items[index]!;
     }
     if (value.kind === "dict") {
       if (indices.length !== 1) {
-        fail("domain", "E401", span, "字典索引需要恰好 1 个键", "例如 sol[0][x]。");
+        fail("domain", "E401", span, t("evaluator.dictIndexArity"), t("evaluator.dictIndexArityHint"));
       }
       const key = indices[0]!;
       const found = value.entries.find((entry) => this.valuesEqual(entry.key, key));
       if (found === undefined) {
-        fail("domain", "E402", span, "字典中不存在该键", "请用 sol[0].keys 查看可用键。");
+        fail("domain", "E402", span, t("evaluator.dictMissingKey"), t("evaluator.dictMissingKeyHint"));
       }
       return found.val;
     }
-    fail("type", "E305", span, "该值不支持索引", "索引只适用于矩阵、列表与字典。");
+    fail("type", "E305", span, t("evaluator.notIndexable"), t("evaluator.notIndexableHint"));
   }
 
   private integerIndex(value: ZymValue, span: Span): number {
     if (value.kind !== "expr" && value.kind !== "symbol") {
-      fail("domain", "E401", span, "索引必须是精确整数", "请使用整数下标，如 0、1、-1。");
+      fail("domain", "E401", span, t("evaluator.indexNotInteger"), t("evaluator.indexNotIntegerHint"));
     }
     const rational = this.port.exprAsRational(value.expr);
     if (rational === null || rational[1] !== "1") {
-      fail("domain", "E401", span, "索引必须是精确整数", "请使用整数下标，如 0、1、-1。");
+      fail("domain", "E401", span, t("evaluator.indexNotInteger"), t("evaluator.indexNotIntegerHint"));
     }
     const parsed = Number(rational[0]);
     if (!Number.isSafeInteger(parsed)) {
-      fail("domain", "E401", span, "索引超出可表示范围", "请使用较小的整数下标。");
+      fail("domain", "E401", span, t("evaluator.indexOutOfRange"), t("evaluator.indexOutOfRangeHint"));
     }
     return parsed;
   }
@@ -575,8 +620,8 @@ export class Evaluator {
         "domain",
         "E401",
         span,
-        `索引 ${index} 越界（长度 ${length}）`,
-        "索引从 0 开始；-1 表示最后一个元素。",
+        t("evaluator.indexOutOfBounds", { index, length }),
+        t("evaluator.indexOutOfBoundsHint"),
       );
     }
     return normalized;

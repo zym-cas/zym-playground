@@ -33,7 +33,9 @@
 
 .zym-sheet-editor .cm-content {
   min-height: 480px;
-  padding: 14px 24px 48px 10px;
+  /* Horizontal insets live on `.cm-line`: a content-level right padding left a
+     white strip between the active-line band and the centre divider. */
+  padding: 14px 0 48px 10px;
   color: var(--ink);
   caret-color: var(--accent);
   font-family: var(--font-code);
@@ -44,7 +46,7 @@
 }
 
 .zym-sheet-editor .cm-line {
-  padding: 0 6px 0 4px;
+  padding: 0 24px 0 4px;
 }
 
 .zym-sheet-editor .cm-cursor,
@@ -80,10 +82,9 @@
   color: var(--ink-muted);
 }
 
-/* —— 当前光标行：左侧淡蓝底，右侧由结果面板同步 —— */
+/* —— 当前光标行：左侧淡蓝底，右侧由结果面板同步；方角以便与分界线衔接 —— */
 .zym-sheet-editor .cm-activeLine {
   background: var(--row-active-left);
-  border-radius: 3px;
 }
 
 .zym-sheet-editor .cm-activeLineGutter {
@@ -235,6 +236,10 @@
 
   .zym-sheet-editor .cm-content {
     padding-left: 52px;
+  }
+
+  .zym-sheet-editor .cm-line {
+    padding-right: 12px;
   }
 
   .zym-mobile-gutter {

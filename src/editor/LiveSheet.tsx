@@ -50,6 +50,8 @@ import {
 } from "react";
 
 import { REGISTRY_INDEX } from "../lang/registry";
+import { t as translate } from "../i18n";
+import { useI18n } from "../i18n/I18nProvider";
 import type { ReplMode } from "../lang/ast";
 import type { Diagnostic as ReplDiagnostic } from "../lang/span";
 import {
@@ -73,8 +75,6 @@ const COMPLETION_ROW_HEIGHT = 36;
 const COMPLETION_MAX_ROWS = 8;
 const COMPLETION_GAP = 6;
 const COMPLETION_WIDTH = 430;
-
-const DEFAULT_PLACEHOLDER = "写算式，右边实时出结果…";
 
 /** One source instance is enough: the registry indexes are module-level. */
 const COMPLETION_SOURCE = createCompletionSource();
@@ -275,7 +275,10 @@ function toCmDiagnostics(
     const from = Math.min(Math.max(0, diagnostic.span.start), docLength);
     const rawTo = Math.min(Math.max(diagnostic.span.end, from), docLength);
     const to = rawTo > from ? rawTo : Math.min(docLength, from + 1);
-    const hint = diagnostic.hint === undefined ? "" : `\n提示：${diagnostic.hint}`;
+    const hint =
+      diagnostic.hint === undefined
+        ? ""
+        : `\n${translate("common.hintPrefix", { hint: diagnostic.hint })}`;
     return {
       from,
       to,
@@ -283,6 +286,16 @@ function toCmDiagnostics(
       message: `${diagnostic.code}: ${diagnostic.message}${hint}`,
       source: "zym",
     } satisfies CmDiagnostic;
+  });
+}
+
+/** Editor DOM attributes; kept in a compartment so language switches apply live. */
+function editorContentAttributes(label: string): Extension {
+  return EditorView.contentAttributes.of({
+    "aria-label": label,
+    autocomplete: "off",
+    autocapitalize: "off",
+    spellcheck: "false",
   });
 }
 
@@ -364,6 +377,7 @@ export function LiveSheet({
   autoFocus = false,
   ref,
 }: LiveSheetProps) {
+  const { t, locale } = useI18n();
   const shellRef = useRef<HTMLDivElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -371,6 +385,7 @@ export function LiveSheet({
   const compartmentsRef = useRef({
     highlight: new Compartment(),
     placeholder: new Compartment(),
+    content: new Compartment(),
   });
 
   const latestRef = useRef({
@@ -874,14 +889,11 @@ export function LiveSheet({
           ),
         ),
         compartmentsRef.current.placeholder.of(
-          placeholderExtension(DEFAULT_PLACEHOLDER),
+          placeholderExtension(t("editor.placeholder")),
         ),
-        EditorView.contentAttributes.of({
-          "aria-label": "Zym 演算本编辑区",
-          autocomplete: "off",
-          autocapitalize: "off",
-          spellcheck: "false",
-        }),
+        compartmentsRef.current.content.of(
+          editorContentAttributes(t("editor.ariaLabel")),
+        ),
         EditorView.editorAttributes.of({ class: "zym-sheet-cm" }),
         domHandlers,
         updateListener,
@@ -927,6 +939,22 @@ export function LiveSheet({
     // The editor is created once; props are read through latestRef.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // ── language: placeholder + accessible label ─────────────────────────────
+  useEffect(() => {
+    const view = viewRef.current;
+    if (view === null) return;
+    view.dispatch({
+      effects: [
+        compartmentsRef.current.placeholder.reconfigure(
+          placeholderExtension(t("editor.placeholder")),
+        ),
+        compartmentsRef.current.content.reconfigure(
+          editorContentAttributes(t("editor.ariaLabel")),
+        ),
+      ],
+    });
+  }, [locale, t]);
 
   // ── controlled value sync (examples / clear) ─────────────────────────────
   useEffect(() => {
@@ -1004,7 +1032,7 @@ export function LiveSheet({
           className="zym-completion"
           style={{ left: panel.left, top: panel.top, width: panel.width }}
         >
-          <div ref={listRef} className="zym-completion__list" role="listbox" aria-label="候选">
+          <div ref={listRef} className="zym-completion__list" role="listbox" aria-label={t("editor.completionAria")}>
             <div
               className="zym-completion__highlight"
               style={{ transform: `translateY(${panel.index * COMPLETION_ROW_HEIGHT}px)` }}

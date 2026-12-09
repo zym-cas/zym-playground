@@ -8,8 +8,10 @@
  *   - expose a *local, synchronous* preview path driven by lexer/parser/astLatex.
  */
 
+import { getLocale, t } from "../i18n";
 import type { Diagnostic } from "../lang/span.ts";
 import type { ReplMode } from "../lang/ast.ts";
+import type { PlotSamplePayload } from "../lang/types.ts";
 import { parse } from "../lang/parser.ts";
 import { programLatex } from "../lang/astLatex.ts";
 import type {
@@ -24,6 +26,7 @@ import type {
   PreviewOptions,
   PreviewResult,
   ResetResult,
+  SamplePlotOptions,
   SetModeResult,
 } from "./clientTypes.ts";
 import type {
@@ -84,6 +87,8 @@ class WorkerEngineClient implements EngineClient {
   private replaySteps: ReplayStep[] = [];
   private disposed = false;
   private seq = 0;
+  /** Locale sent with every fresh Worker; updated by `setLocale()`. */
+  private locale = getLocale();
 
   constructor(options: EngineClientOptions) {
     this.options = options;
@@ -100,7 +105,7 @@ class WorkerEngineClient implements EngineClient {
   // ── lifecycle ────────────────────────────────────────────────────────────
 
   start(): Promise<void> {
-    if (this.disposed) return Promise.reject(this.fail("E503", "客户端已关闭"));
+    if (this.disposed) return Promise.reject(this.fail("E503", t("client.closed")));
     if (this.startPromise !== null) return this.startPromise;
 
     this.startPromise = new Promise<void>((resolve, reject) => {
@@ -124,15 +129,15 @@ class WorkerEngineClient implements EngineClient {
       if (this.worker !== worker) return;
       const error = transportDiagnostic(
         "E503",
-        "引擎 Worker 崩溃了",
-        event.message || "请刷新页面重试。",
+        t("client.workerCrashed"),
+        event.message || t("client.workerCrashedHint"),
       );
       this.update({ lifecycle: "error", error });
       this.rejectAll(error);
     });
     worker.addEventListener("messageerror", () => {
       if (this.worker !== worker) return;
-      const error = transportDiagnostic("E503", "Worker 消息无法反序列化");
+      const error = transportDiagnostic("E503", t("client.messageNotDeserializable"));
       this.update({ lifecycle: "error", error });
       this.rejectAll(error);
     });
@@ -142,11 +147,18 @@ class WorkerEngineClient implements EngineClient {
       requestId: this.nextRequestId++,
       protocolVersion: PROTOCOL_VERSION,
       mode: this.status.mode,
+      locale: this.locale,
       ...(this.options.wasmUrl === undefined ? {} : { wasmUrl: this.options.wasmUrl }),
     };
     this.send(request);
     const timer = window.setTimeout(() => {
-      this.readyReject?.(transportDiagnostic("E503", "引擎启动超时", "请检查 WebAssembly 文件是否可以访问。"));
+      this.readyReject?.(
+        transportDiagnostic(
+          "E503",
+          t("client.bootTimeout"),
+          t("client.bootTimeoutHint"),
+        ),
+      );
     }, this.options.bootTimeoutMs ?? DEFAULT_BOOT_TIMEOUT_MS);
     this.pending.set(request.requestId, {
       resolve: () => window.clearTimeout(timer),
@@ -162,7 +174,7 @@ class WorkerEngineClient implements EngineClient {
     return this.start().then(
       () =>
         this.status.info ??
-        Promise.reject(transportDiagnostic("E503", "引擎信息尚未就绪")),
+        Promise.reject(transportDiagnostic("E503", t("client.infoNotReady"))),
     );
   }
 
@@ -222,20 +234,24 @@ class WorkerEngineClient implements EngineClient {
     this.worker?.postMessage(message);
   }
 
-  private request(message: MainToWorkerMessage, timeoutMs: number | null): Promise<WorkerToMainMessage> {
+  private request(
+    message: Exclude<MainToWorkerMessage, { type: "set-locale" }>,
+    timeoutMs: number | null,
+  ): Promise<WorkerToMainMessage> {
     return new Promise((resolve, reject) => {
       const timer =
         timeoutMs === null
           ? null
           : window.setTimeout(() => {
               this.pending.delete(message.requestId);
-              reject(
-                transportDiagnostic(
+              reject({
+                ...transportDiagnostic(
                   "E503",
-                  `计算超过 ${(timeoutMs / 1000).toFixed(1)} 秒，已中断`,
-                  "正在重建会话并重放有效历史。",
+                  t("client.timeout", { seconds: (timeoutMs / 1000).toFixed(1) }),
+                  t("client.timeoutHint"),
                 ),
-              );
+                transient: true,
+              });
             }, timeoutMs);
       this.pending.set(message.requestId, { resolve, reject, timer });
       this.send(message);
@@ -270,7 +286,7 @@ class WorkerEngineClient implements EngineClient {
   evalLine(line: string, options: EvalLineOptions = {}): Promise<EvalLineResult> {
     const run = async (): Promise<EvalLineResult> => {
       await this.start();
-      if (this.disposed) throw this.fail("E503", "客户端已关闭");
+      if (this.disposed) throw this.fail("E503", t("client.closed"));
       const seq = options.seq ?? this.seq + 1;
       this.seq = Math.max(this.seq, seq);
       this.update({ busy: true, error: null });
@@ -283,7 +299,9 @@ class WorkerEngineClient implements EngineClient {
           timeoutMs,
         );
         if (message.type === "request-error") throw message.error;
-        if (message.type !== "eval") throw transportDiagnostic("E503", "引擎返回了意外的消息");
+        if (message.type !== "eval") {
+          throw transportDiagnostic("E503", t("client.unexpectedMessage"));
+        }
         const response: EvalLineResponse = message;
 
         this.update({ busy: false, mode: response.mode, error: null });
@@ -299,9 +317,9 @@ class WorkerEngineClient implements EngineClient {
       } catch (error) {
         const diagnostic = isDiagnostic(error)
           ? error
-          : transportDiagnostic("E503", "求值请求失败", String(error));
+          : transportDiagnostic("E503", t("client.evalFailed"), String(error));
         this.update({ busy: false, error: diagnostic });
-        if (diagnostic.code === "E503" && /超过|中断/.test(diagnostic.message)) {
+        if (diagnostic.transient === true) {
           await this.recover();
         }
         throw diagnostic;
@@ -366,7 +384,7 @@ class WorkerEngineClient implements EngineClient {
   ): Promise<EvalDocumentResult> {
     const run = async (): Promise<EvalDocumentResult> => {
       await this.start();
-      if (this.disposed) throw this.fail("E503", "客户端已关闭");
+      if (this.disposed) throw this.fail("E503", t("client.closed"));
 
       const timeoutMs = options.timeoutMs ?? this.options.evalTimeoutMs ?? DEFAULT_EVAL_TIMEOUT_MS;
       this.update({ busy: true, error: null });
@@ -384,7 +402,7 @@ class WorkerEngineClient implements EngineClient {
           );
           if (message.type === "request-error") throw message.error;
           if (message.type !== "eval-document") {
-            throw transportDiagnostic("E503", "引擎返回了意外的消息");
+            throw transportDiagnostic("E503", t("client.unexpectedMessage"));
           }
           const response: EvalDocumentResponse = message;
           this.update({ busy: false, mode: response.mode, error: null });
@@ -398,8 +416,8 @@ class WorkerEngineClient implements EngineClient {
         } catch (error) {
           const diagnostic = isDiagnostic(error)
             ? error
-            : transportDiagnostic("E503", "整页求值失败", String(error));
-          const timedOut = diagnostic.code === "E503" && /超过|中断/.test(diagnostic.message);
+            : transportDiagnostic("E503", t("client.documentFailed"), String(error));
+          const timedOut = diagnostic.transient === true;
           if (timedOut && attempt === 0 && !this.disposed) {
             await this.recover();
             this.update({ busy: true, error: null });
@@ -416,6 +434,34 @@ class WorkerEngineClient implements EngineClient {
     return chained;
   }
 
+  // ── plot fast channel ────────────────────────────────────────────────────
+
+  samplePlot(plotId: string, options: SamplePlotOptions): Promise<PlotSamplePayload> {
+    return this.start().then(async () => {
+      if (this.disposed) throw this.fail("E503", t("client.closed"));
+      const message = await this.request(
+        {
+          type: "sample-plot",
+          requestId: this.nextRequestId++,
+          plotId,
+          domain: options.domain,
+          params: options.params,
+          ...(options.points === undefined ? {} : { points: options.points }),
+        },
+        this.options.evalTimeoutMs ?? DEFAULT_EVAL_TIMEOUT_MS,
+      );
+      if (message.type === "request-error") throw message.error;
+      if (message.type !== "sample-plot") {
+        throw transportDiagnostic("E503", t("client.unexpectedMessage"));
+      }
+      if (message.error !== null) throw message.error;
+      if (message.payload === null) {
+        throw transportDiagnostic("E503", t("client.unexpectedMessage"));
+      }
+      return message.payload;
+    });
+  }
+
   // ── recovery ─────────────────────────────────────────────────────────────
 
   private async recover(): Promise<void> {
@@ -427,7 +473,7 @@ class WorkerEngineClient implements EngineClient {
     const old = this.worker;
     this.worker = null;
     old?.terminate();
-    this.rejectAll(transportDiagnostic("E503", "引擎已重建"));
+    this.rejectAll(transportDiagnostic("E503", t("client.rebuilt")));
 
     const init = new Promise<void>((resolve, reject) => {
       this.readyResolve = resolve;
@@ -458,7 +504,7 @@ class WorkerEngineClient implements EngineClient {
           replay: null,
           error:
             replay.error ??
-            transportDiagnostic("E503", `重放第 ${replay.failedAtSeq} 步失败`),
+            transportDiagnostic("E503", t("client.replayFailed", { step: replay.failedAtSeq })),
         });
         return;
       }
@@ -482,7 +528,9 @@ class WorkerEngineClient implements EngineClient {
         null,
       );
       if (message.type === "request-error") throw message.error;
-      if (message.type !== "reset") throw transportDiagnostic("E503", "引擎返回了意外的消息");
+      if (message.type !== "reset") {
+        throw transportDiagnostic("E503", t("client.unexpectedMessage"));
+      }
       const response: ResetResponse = message;
       this.replaySteps = [];
       this.seq = 0;
@@ -498,11 +546,20 @@ class WorkerEngineClient implements EngineClient {
         null,
       );
       if (message.type === "request-error") throw message.error;
-      if (message.type !== "set-mode") throw transportDiagnostic("E503", "引擎返回了意外的消息");
+      if (message.type !== "set-mode") {
+        throw transportDiagnostic("E503", t("client.unexpectedMessage"));
+      }
       const response: SetModeResponse = message;
       this.update({ mode: response.mode });
       return { mode: response.mode, vars: response.vars };
     });
+  }
+
+  setLocale(locale: string): void {
+    if (this.locale === locale) return;
+    this.locale = locale;
+    // If the Worker has not spawned yet the init request will carry it.
+    this.send({ type: "set-locale", locale });
   }
 
   // ── local preview ────────────────────────────────────────────────────────
@@ -529,7 +586,7 @@ class WorkerEngineClient implements EngineClient {
     this.disposed = true;
     this.worker?.terminate();
     this.worker = null;
-    this.rejectAll(transportDiagnostic("E503", "客户端已关闭"));
+    this.rejectAll(transportDiagnostic("E503", t("client.closed")));
     this.update({ lifecycle: "disposed", busy: false });
     this.listeners.clear();
   }
@@ -541,7 +598,7 @@ class WorkerEngineClient implements EngineClient {
   private errorOf(message: WorkerToMainMessage): Diagnostic {
     return message.type === "request-error"
       ? message.error
-      : transportDiagnostic("E503", "引擎返回了意外的消息");
+      : transportDiagnostic("E503", t("client.unexpectedMessage"));
   }
 }
 

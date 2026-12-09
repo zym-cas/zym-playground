@@ -5,6 +5,7 @@
  * the canonical LaTeX of symbolic leaves.
  */
 
+import { t } from "../i18n";
 import { exprLatex as astExprLatex, identLatex } from "./astLatex.ts";
 import type { ZymValue, ZymEnginePort } from "./types.ts";
 import type { ReplMode } from "./ast.ts";
@@ -19,7 +20,8 @@ export type ValueShape =
   | "function"
   | "boolean"
   | "string"
-  | "unit";
+  | "unit"
+  | "plot";
 
 export interface FormattedValue {
   readonly latex: string;
@@ -63,6 +65,13 @@ export function formatValue(
   switch (value.kind) {
     case "symbol":
     case "expr": {
+      if (value.kind === "expr" && value.series !== undefined) {
+        return {
+          latex: seriesLatex(value.series),
+          infix: seriesInfix(value.series),
+          shape: "scalar",
+        };
+      }
       const latex = port.exprLatex(value.expr);
       const infix = port.exprInfix(value.expr, mode);
       return { latex, infix, shape: "scalar", ...(lazyNote(infix) ?? {}) };
@@ -142,16 +151,74 @@ export function formatValue(
       };
     case "unit":
       return {
-        latex: `\\text{${escapeLatexText(value.note ?? "已更新会话状态")}}`,
-        infix: value.note ?? "已更新会话状态",
+        latex: `\\text{${escapeLatexText(value.note ?? t("format.unitNote"))}}`,
+        infix: value.note ?? t("format.unitNote"),
         shape: "unit",
       };
+    case "plot": {
+      const kind =
+        value.plotType === "bode"
+          ? "Bode"
+          : value.plotType === "surface3d"
+            ? "3D surface"
+            : value.plotType;
+      const summary = t("format.plotSummary", {
+        kind,
+        curves: value.curves.length,
+        min: formatBound(value.domain[0]),
+        max: formatBound(value.domain[1]),
+      });
+      return {
+        latex: `\\text{${escapeLatexText(summary)}}`,
+        infix: summary,
+        shape: "plot",
+      };
+    }
   }
+}
+
+function formatBound(value: number): string {
+  const magnitude = Math.abs(value);
+  if (magnitude !== 0 && (magnitude >= 1e5 || magnitude < 1e-3)) {
+    return value.toExponential(1).replace("e+", "e");
+  }
+  return Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(5)));
+}
+
+/**
+ * Renders an ascending-order power series with the remainder pinned last.
+ *
+ * Terms arrive already split by the adapter (coefficient × `(x - x₀)^k`), so
+ * this is a pure join: signs become `+`/`-` separators and `O(·)` is appended
+ * exactly once, after every polynomial term.
+ */
+function seriesLatex(display: NonNullable<import("./types.ts").ExprValue["series"]>): string {
+  const parts: string[] = [];
+  display.terms.forEach((term, index) => {
+    if (index === 0) parts.push(`${term.negative ? "- " : ""}${term.latex}`);
+    else parts.push(`${term.negative ? "-" : "+"} ${term.latex}`);
+  });
+  if (display.remainderLatex !== null) {
+    parts.push(parts.length === 0 ? display.remainderLatex : `+ ${display.remainderLatex}`);
+  }
+  return parts.join(" ");
+}
+
+function seriesInfix(display: NonNullable<import("./types.ts").ExprValue["series"]>): string {
+  const parts: string[] = [];
+  display.terms.forEach((term, index) => {
+    if (index === 0) parts.push(`${term.negative ? "-" : ""}${term.infix}`);
+    else parts.push(`${term.negative ? "-" : "+"} ${term.infix}`);
+  });
+  if (display.remainderInfix !== null) {
+    parts.push(parts.length === 0 ? display.remainderInfix : `+ ${display.remainderInfix}`);
+  }
+  return parts.join(" ");
 }
 
 function lazyNote(infix: string): { lazyNote: string } | null {
   if (/\b(Integral|integral|Limit|limit|Sum|sum)\b/.test(infix)) {
-    return { lazyNote: "未找到初等闭式解，已保留符号形式" };
+    return { lazyNote: t("format.lazyNote") };
   }
   return null;
 }

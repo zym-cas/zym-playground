@@ -11,6 +11,7 @@
  * scan keeps going, so every earlier (and independent later) result survives.
  */
 
+import { t } from "../i18n";
 import type { ReplMode } from "../lang/ast.ts";
 import { analyze } from "../lang/analyzer.ts";
 import { splitDocument } from "../lang/docBlocks.ts";
@@ -18,7 +19,7 @@ import { Evaluator } from "../lang/evaluator.ts";
 import { formatValue } from "../lang/format.ts";
 import { parse } from "../lang/parser.ts";
 import type { Diagnostic } from "../lang/span.ts";
-import type { MetaOutcome, Outcome, ZymEnginePort } from "../lang/types.ts";
+import type { MetaOutcome, Outcome, PlotInfo, ZymEnginePort } from "../lang/types.ts";
 
 export type DocBlockStatus = "value" | "meta" | "assumption" | "error" | "empty";
 
@@ -36,6 +37,8 @@ export interface DocBlockResult {
   readonly assignmentName: string | null;
   /** Present when the engine had to leave a result unevaluated. */
   readonly lazyNote: string | null;
+  /** Interactive plot payload when the block produced a `plot` / `bode`. */
+  readonly plot: PlotInfo | null;
   /** Running step number used by `_n`, or null when the block produced none. */
   readonly stepIndex: number | null;
   /** Diagnostics with spans mapped into whole-document coordinates. */
@@ -70,7 +73,7 @@ function diagnosticFrom(error: unknown): Diagnostic {
     severity: "error",
     code: "E503",
     span: { start: 0, end: 0 },
-    message: "求值被底层引擎拒绝",
+    message: t("document.engineRejected"),
     hint: error instanceof Error ? error.message : String(error),
   };
 }
@@ -85,22 +88,34 @@ function shiftDiagnostic(item: Diagnostic, offset: number): Diagnostic {
 function metaNote(meta: MetaOutcome): string {
   switch (meta.kind) {
     case "reset":
-      return "已重置整张演算纸";
+      return t("document.meta.reset");
     case "clear":
-      return "已清空历史结果";
+      return t("document.meta.clear");
     case "vars":
-      return "已刷新变量表";
+      return t("document.meta.vars");
     case "del": {
-      if (meta.removed.length === 0 && meta.missing.length === 0) return "没有可删除的绑定";
+      if (meta.removed.length === 0 && meta.missing.length === 0) {
+        return t("document.meta.delNothing");
+      }
       const removed =
-        meta.removed.length > 0 ? `已删除 ${meta.removed.join("、")}` : "没有删除任何绑定";
-      const missing = meta.missing.length > 0 ? `；未找到 ${meta.missing.join("、")}` : "";
+        meta.removed.length > 0
+          ? t("document.meta.delRemoved", { names: meta.removed.join(t("common.listSeparator")) })
+          : t("document.meta.delNone");
+      const missing =
+        meta.missing.length > 0
+          ? t("document.meta.delMissing", { names: meta.missing.join(t("common.listSeparator")) })
+          : "";
       return `${removed}${missing}`;
     }
     case "mode":
-      return `已切换到${meta.mode === "circuit" ? "电路" : "数学"}模式`;
+      return t("document.meta.mode", {
+        mode:
+          meta.mode === "circuit" ? t("evaluator.mode.circuit") : t("evaluator.mode.math"),
+      });
     case "help":
-      return meta.topic ? `已打开 ${meta.topic} 的帮助` : "已打开语法速查";
+      return meta.topic
+        ? t("document.meta.helpTopic", { topic: meta.topic })
+        : t("document.meta.help");
   }
 }
 
@@ -109,8 +124,12 @@ function assumptionNote(source: string, unassume: boolean): string {
     .trim()
     .replace(/^(?:un)?assume\b/u, "")
     .trim();
-  if (rest === "") return unassume ? "已撤销假设" : "已记录假设";
-  return unassume ? `已撤销假设 ${rest}` : `已假设 ${rest}`;
+  if (rest === "") {
+    return unassume ? t("document.assumption.unassume") : t("document.assumption.assume");
+  }
+  return unassume
+    ? t("document.assumption.unassumeNamed", { rest })
+    : t("document.assumption.assumeNamed", { rest });
 }
 
 function phraseSource(source: string): string {
@@ -130,14 +149,46 @@ function definedFunctionsOf(session: Evaluator): string[] {
   return names;
 }
 
+type OutcomeFields = Pick<
+  DocBlockResult,
+  "status" | "latex" | "infix" | "note" | "assignmentName" | "lazyNote" | "plot"
+>;
+
 function outcomeResult(
   outcome: Outcome,
   port: ZymEnginePort,
   mode: ReplMode,
   source: string,
-): Pick<DocBlockResult, "status" | "latex" | "infix" | "note" | "assignmentName" | "lazyNote"> {
+): OutcomeFields {
   switch (outcome.status) {
     case "value": {
+      if (outcome.value.kind === "plot") {
+        return {
+          status: "value",
+          // A plot renders as a canvas card, not as a KaTeX formula.
+          latex: null,
+          infix: formatValue(outcome.value, port, mode).infix,
+          note: null,
+          assignmentName: outcome.assignment?.name ?? null,
+          lazyNote: null,
+          plot: {
+            plotId: outcome.value.plotId,
+            plotType: outcome.value.plotType,
+            varName: outcome.value.varName,
+            ...(outcome.value.varNameY === undefined
+              ? {}
+              : { varNameY: outcome.value.varNameY }),
+            domain: outcome.value.domain,
+            ...(outcome.value.domainY === undefined ? {} : { domainY: outcome.value.domainY }),
+            curves: outcome.value.curves,
+            params: outcome.value.params,
+            initialData: outcome.value.initialData,
+            backendLabel: outcome.value.backendLabel,
+            compileMs: outcome.value.compileMs,
+            sampleMs: outcome.value.sampleMs,
+          },
+        };
+      }
       const formatted = formatValue(outcome.value, port, mode);
       return {
         status: "value",
@@ -146,6 +197,7 @@ function outcomeResult(
         note: null,
         assignmentName: outcome.assignment?.name ?? null,
         lazyNote: formatted.lazyNote ?? null,
+        plot: null,
       };
     }
     case "meta":
@@ -156,11 +208,12 @@ function outcomeResult(
         note: metaNote(outcome.meta),
         assignmentName: null,
         lazyNote: null,
+        plot: null,
       };
     case "assumption": {
       const unassume = /^\s*unassume\b/u.test(source);
       const unsupported = outcome.changes.some((change) => change.unsupported.length > 0);
-      const honest = unsupported ? "（部分假设仅在会话层生效）" : "";
+      const honest = unsupported ? t("document.assumption.partial") : "";
       return {
         status: "assumption",
         latex: null,
@@ -168,6 +221,7 @@ function outcomeResult(
         note: `${assumptionNote(source, unassume)}${honest}`,
         assignmentName: null,
         lazyNote: null,
+        plot: null,
       };
     }
     case "empty":
@@ -178,6 +232,7 @@ function outcomeResult(
         note: null,
         assignmentName: null,
         lazyNote: null,
+        plot: null,
       };
   }
 }
@@ -218,6 +273,7 @@ export function evaluateDocument(
         note: null,
         assignmentName: null,
         lazyNote: null,
+        plot: null,
         stepIndex: null,
         diagnostics: [],
         elapsedMs: 0,
@@ -263,9 +319,10 @@ export function evaluateDocument(
         status: "error",
         latex: null,
         infix: null,
-        note: first?.message ?? "这一行还没有算完",
+        note: first?.message ?? t("result.notDone"),
         assignmentName: null,
         lazyNote: null,
+        plot: null,
         stepIndex: null,
         diagnostics,
         elapsedMs: now() - blockStarted,

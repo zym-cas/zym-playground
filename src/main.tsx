@@ -9,12 +9,19 @@ import "./styles/tokens.css";
 import "./styles/sheet.css";
 
 import App from "./App";
+import { I18nProvider } from "./i18n/I18nProvider";
+import { initI18n } from "./i18n";
+
+// 先于首次渲染确定语言：<html lang>、document.title 与引擎 Worker 都读它。
+initI18n();
 
 const container = document.getElementById("root");
 if (container === null) throw new Error("#root element is missing from index.html");
 
 createRoot(container).render(
   <StrictMode>
-    <App />
+    <I18nProvider>
+      <App />
+    </I18nProvider>
   </StrictMode>,
 );
