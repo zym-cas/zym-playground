@@ -401,16 +401,25 @@ export function App() {
     window.setTimeout(() => sheetRef.current?.focus(), 0);
   }, []);
 
-  const handlePickExample = useCallback((id: string) => {
-    const example = SHEET_EXAMPLES.find((item) => item.id === id);
-    if (example === undefined) return;
-    setMode(example.mode);
-    setResult(null);
-    setBlocks([]);
-    setDoc(exampleSource(example));
-    setActiveLine(1);
-    window.setTimeout(() => sheetRef.current?.focus(), 0);
-  }, []);
+  const handlePickExample = useCallback(
+    (id: string) => {
+      const example = SHEET_EXAMPLES.find((item) => item.id === id);
+      if (example === undefined) return;
+      const source = exampleSource(example);
+      // Re-picking the example that is already loaded is a no-op: neither doc
+      // nor mode changes, so the evaluation effect would not rerun and clearing
+      // the rows here would leave the result pane empty for good.
+      if (source !== doc || example.mode !== mode) {
+        setMode(example.mode);
+        setResult(null);
+        setBlocks([]);
+        setDoc(source);
+        setActiveLine(1);
+      }
+      window.setTimeout(() => sheetRef.current?.focus(), 0);
+    },
+    [doc, mode],
+  );
 
   const handleInsert = useCallback((template: string) => {
     sheetRef.current?.insertSnippet(template);
