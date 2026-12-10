@@ -29,6 +29,7 @@ import { useI18n } from "./i18n/I18nProvider";
 import { splitDocument } from "./lang/docBlocks";
 import { COURSE_TAGS, REGISTRY } from "./lang/registry";
 import { buildInsertTemplate } from "./editor/completionSource";
+import { decodeShareHash } from "./utils/share";
 import type {
   EngineClient,
   EngineClientStatus,
@@ -293,6 +294,38 @@ export function App() {
     }
   }, [mode]);
 
+  // ── share link (#s=...) ──────────────────────────────────────────────────
+  // 初始化与 hashchange 时把链接里的 mode / text 直接写进左侧编辑器；
+  // 无效 hash 静默忽略，继续用本地草稿。
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadFromHash = (hash: string) => {
+      if (!hash.startsWith("#s=")) return;
+      decodeShareHash(hash)
+        .then((payload) => {
+          if (cancelled || payload === null) return;
+          setMode(payload.mode);
+          setDoc(payload.text);
+          setResult(null);
+          setBlocks([]);
+          setEvalError(null);
+          setActiveLine(1);
+        })
+        .catch(() => {
+          // decodeShareHash 已兜底；这里只防未来改动引入未处理拒绝。
+        });
+    };
+
+    loadFromHash(window.location.hash);
+    const onHashChange = () => loadFromHash(window.location.hash);
+    window.addEventListener("hashchange", onHashChange);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("hashchange", onHashChange);
+    };
+  }, []);
+
   // ── document evaluation (100ms debounce) ─────────────────────────────────
   useEffect(() => {
     if (status.lifecycle !== "ready") return;
@@ -470,6 +503,7 @@ export function App() {
         onToggleDrawer={toggleDrawer}
         onPickExample={handlePickExample}
         onClear={handleClear}
+        docText={doc}
       />
 
       {engineError !== null ? (

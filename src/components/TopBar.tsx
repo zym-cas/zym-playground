@@ -2,7 +2,7 @@
  * 46px workbench bar.
  *
  * Left: sharp Zym mark + wordmark, compact 数学 / 电路 switch.
- * Right: 示例 menu, 语法速查, 变量(n), theme toggle, 清空.
+ * Right: 示例 menu, 分享, 语法速查, 变量(n), theme toggle, 清空.
  * No status pill, no decorative all-caps subtitle — only a quiet
  * "正在加载引擎…" that disappears the moment the Worker is ready.
  */
@@ -14,16 +14,18 @@ import {
   Languages,
   Layers,
   Moon,
+  Share2,
   Sigma,
   Sun,
   Variable,
   Zap,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { SHEET_EXAMPLES } from "../examples.ts";
 import { exampleDescription, exampleTitle } from "../i18n/content";
 import { useI18n } from "../i18n/I18nProvider";
+import { encodeShareUrl } from "../utils/share.ts";
 import type { ReplMode } from "../lang/ast.ts";
 import type { DrawerTab } from "../types.ts";
 
@@ -38,6 +40,8 @@ export interface TopBarProps {
   onToggleDrawer(tab: DrawerTab | null): void;
   onPickExample(id: string): void;
   onClear(): void;
+  /** 左侧笔记的完整文本，分享时编码进 URL Hash。 */
+  docText: string;
 }
 
 function ZymMark() {
@@ -67,12 +71,30 @@ export function TopBar({
   onToggleDrawer,
   onPickExample,
   onClear,
+  docText,
 }: TopBarProps) {
   const { t, locale, locales, setLocale } = useI18n();
   const [examplesOpen, setExamplesOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [copied, setCopied] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
+
+  const handleShare = useCallback(async () => {
+    try {
+      const url = await encodeShareUrl(mode, docText);
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      // 剪贴板被拒绝（非安全上下文 / 用户禁用）时保持按钮原样。
+    }
+  }, [mode, docText]);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
 
   useEffect(() => {
     if (!examplesOpen) return;
@@ -222,6 +244,20 @@ export function TopBar({
               </select>
             </span>
           ) : null}
+
+          <button
+            type="button"
+            className="zym-tool-btn"
+            data-active={copied}
+            aria-live="polite"
+            title={t("topbar.shareTitle")}
+            onClick={() => void handleShare()}
+          >
+            <Share2 aria-hidden />
+            <span className={copied ? undefined : "hidden sm:inline"}>
+              {copied ? t("topbar.shareCopied") : t("topbar.share")}
+            </span>
+          </button>
 
           <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden />
 
