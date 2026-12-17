@@ -3,7 +3,7 @@
  *
  * 组件用 `useI18n()` 取得 `t`、当前语言与可用语言。语言变化会触发
  * Provider 重渲染，并同步 `<html lang>`（由 i18n 运行时负责）以及
- * `document.title` / description / Open Graph 元信息。
+ * description / Open Graph 元信息（`document.title` 由 `App` 按当前视图控制）。
  */
 
 import {
@@ -80,8 +80,6 @@ export function useLocale(): LocaleCode {
 
 function applyDocumentMeta(t: Translate): void {
   if (typeof document === "undefined") return;
-
-  document.title = t("meta.title");
 
   setMeta("description", t("meta.description"));
   setMeta("keywords", t("meta.keywords"), "name");

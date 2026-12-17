@@ -18,7 +18,7 @@
  */
 import { launchBrowser, sleep, waitReady } from "./sheet-e2e.mjs";
 
-const URL = process.argv[2] ?? process.env.ZYM_E2E_URL ?? "http://localhost:5199/";
+const URL = process.argv[2] ?? process.env.ZYM_E2E_URL ?? "http://localhost:5199/#playground";
 const SOURCE = [
   "# 函数图像与交互调参",
   "plot([a * exp(-b*x) * sin(w*x), a * exp(-b*x)], x, 0, 15, {a: 1, b: 0.25, w: 3})",

@@ -10,10 +10,11 @@ import type { MessageCatalog } from "../types";
 
 export const zhCN = {
   // ── 文档元信息 ────────────────────────────────────────────────────────────
+  "home.metaTitle": "Zym · 高性能符号计算库",
   "meta.title": "Zym · 左右实时对照的浏览器演算本",
   "meta.description":
     "Zym — 免费、纯本地的左右实时对照符号演算本：左边写多行算式，右边逐行实时出公式；高数、线代、方程与电路并联化简，结果一键复制 LaTeX。",
-  "meta.ogTitle": "Zym · 左右实时对照的浏览器演算本",
+  "meta.ogTitle": "Zym · 高性能符号计算库",
   "meta.ogDescription":
     "像写草稿一样做符号推导。高数、线代、方程与电路，打开即算；WebAssembly 在本地运行，不上传、不排队。",
   "meta.keywords":
@@ -30,6 +31,8 @@ export const zhCN = {
   "app.sheetHeading": "Zym 演算纸 · 左边写算式，右边实时出结果",
 
   // ── 顶栏 ──────────────────────────────────────────────────────────────────
+  "topbar.home": "主页",
+  "topbar.homeTitle": "返回 Zym 介绍与性能对比主页",
   "topbar.modeGroup": "演算模式",
   "topbar.math": "数学",
   "topbar.mathTitle": "i 为虚数单位，|| 为逻辑或",

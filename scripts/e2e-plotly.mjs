@@ -19,7 +19,7 @@ import puppeteer from "puppeteer-core";
 
 import { sleep, waitReady } from "./sheet-e2e.mjs";
 
-const URL = process.argv[2] ?? process.env.ZYM_E2E_URL ?? "http://localhost:4173/";
+const URL = process.argv[2] ?? process.env.ZYM_E2E_URL ?? "http://localhost:4173/#playground";
 const CHROME = process.env.CHROME_PATH ?? "/usr/bin/chromium-browser";
 
 const CALCULUS = [

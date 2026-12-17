@@ -11,6 +11,7 @@ import {
   BookOpenText,
   ChevronDown,
   Eraser,
+  Home,
   Languages,
   Layers,
   Moon,
@@ -34,6 +35,7 @@ export interface TopBarProps {
   onModeChange(mode: ReplMode): void;
   theme: "light" | "dark";
   onThemeChange(theme: "light" | "dark"): void;
+  onGoHome(): void;
   engineReady: boolean;
   variableCount: number;
   activeDrawer: DrawerTab | null;
@@ -65,6 +67,7 @@ export function TopBar({
   onModeChange,
   theme,
   onThemeChange,
+  onGoHome,
   engineReady,
   variableCount,
   activeDrawer,
@@ -124,10 +127,25 @@ export function TopBar({
   return (
     <header className="zym-chrome">
       <div className="mx-auto flex w-full max-w-[1320px] items-center gap-2">
-        <div className="flex flex-none items-center gap-2 pr-1">
+        <button
+          type="button"
+          className="zym-brand-btn"
+          title={t("topbar.homeTitle")}
+          onClick={onGoHome}
+        >
           <ZymMark />
           <span className="zym-brand-word">Zym</span>
-        </div>
+        </button>
+
+        <button
+          type="button"
+          className="zym-tool-btn"
+          title={t("topbar.homeTitle")}
+          onClick={onGoHome}
+        >
+          <Home aria-hidden />
+          <span className="hidden lg:inline">{t("topbar.home")}</span>
+        </button>
 
         <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden />
 

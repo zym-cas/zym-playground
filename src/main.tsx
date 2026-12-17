@@ -7,6 +7,8 @@ import "katex/dist/katex.min.css";
 import "./styles/tokens.css";
 // 三段式工作台布局与结果栏。
 import "./styles/sheet.css";
+// 介绍主页布局与性能对比样式。
+import "./styles/home.css";
 
 import App from "./App";
 import { I18nProvider } from "./i18n/I18nProvider";

@@ -1,0 +1,1279 @@
+/* ==========================================================================
+   Zym Homepage · Scientific Instrument / Engineering Paper Design
+   严格复用 tokens.css 变量，明暗双主题与 Playground 无缝一致。
+   ========================================================================== */
+
+.zym-home {
+  height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+  background: var(--bg-editor);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.zym-home::-webkit-scrollbar {
+  width: 11px;
+}
+
+.zym-home::-webkit-scrollbar-thumb {
+  border: 3px solid var(--bg-editor);
+  border-radius: 6px;
+  background: var(--border-strong);
+}
+
+.zym-home::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.zym-home-container {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px;
+  box-sizing: border-box;
+}
+
+/* ── Sticky Top Navbar ───────────────────────────────────────────────────── */
+
+.zym-home-nav {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: 54px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-chrome) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.zym-home-nav__inner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 100%;
+}
+
+.zym-home-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  text-decoration: none;
+  flex: none;
+}
+
+.zym-home-version {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-editor);
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.zym-home-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+}
+
+.zym-home-link {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--control-radius);
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.zym-home-link:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.zym-home-nav__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+
+.zym-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.zym-btn-primary:hover {
+  background: var(--accent-hover);
+}
+
+.zym-btn-primary:active {
+  transform: translateY(0.5px);
+}
+
+.zym-btn-primary--sm {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.zym-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 15px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--control-radius);
+  background: var(--bg-editor);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.zym-btn-secondary:hover {
+  background: var(--bg-hover);
+  border-color: var(--ink-muted);
+}
+
+.zym-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.zym-btn-ghost:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+/* ── Hero Section ────────────────────────────────────────────────────────── */
+
+.zym-hero {
+  position: relative;
+  padding: 48px 0 40px;
+  border-bottom: 1px solid var(--border);
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--border) 38%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--border) 38%, transparent) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+.zym-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 85% 75% at 50% 45%,
+    transparent 35%,
+    var(--bg-editor) 100%
+  );
+}
+
+.zym-hero__inner {
+  position: relative;
+  z-index: 1;
+}
+
+.zym-hero__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 36px;
+}
+
+.zym-hero__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-chrome);
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.zym-hero__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--success);
+}
+
+.zym-hero__title {
+  margin: 0;
+  color: var(--ink-strong);
+  font-size: clamp(2rem, 3.6vw, 2.9rem);
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.zym-hero__accent {
+  color: var(--accent);
+}
+
+.zym-hero__lead {
+  margin: 16px 0 0;
+  max-width: 500px;
+  color: var(--ink-muted);
+  font-size: 15.5px;
+  line-height: 1.68;
+}
+
+.zym-hero__ctas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+/* ── Hero Live Preview Card ──────────────────────────────────────────────── */
+
+.zym-hero-sheet {
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg-editor);
+  box-shadow: var(--shadow-float);
+  overflow: hidden;
+}
+
+.zym-hero-sheet__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-chrome);
+}
+
+.zym-hero-sheet__tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.zym-hero-sheet__tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.zym-hero-tab {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.zym-hero-tab:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.zym-hero-tab[data-active="true"] {
+  border-color: var(--border);
+  background: var(--bg-editor);
+  color: var(--ink);
+}
+
+.zym-hero-tab[data-active="true"][data-tone="circuit"] {
+  color: var(--circuit-accent);
+}
+
+.zym-hero-sheet__mode {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.zym-hero-sheet__mode[data-tone="math"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.zym-hero-sheet__mode[data-tone="circuit"] {
+  background: var(--circuit-soft);
+  color: var(--circuit-accent);
+}
+
+.zym-hero-sheet__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.04fr) 1px minmax(0, 0.96fr);
+}
+
+.zym-hero-sheet__left {
+  padding: 12px 12px 12px 14px;
+  background: var(--bg-editor);
+  font-family: var(--font-code);
+  font-size: 12.5px;
+  line-height: 30px;
+  overflow-x: auto;
+}
+
+.zym-hero-sheet__divider {
+  background: var(--border);
+}
+
+.zym-hero-sheet__right {
+  padding: 12px 14px;
+  background: var(--bg-result);
+  overflow-x: auto;
+}
+
+.zym-hero-row-code {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  white-space: nowrap;
+}
+
+.zym-hero-row-ln {
+  width: 14px;
+  flex: none;
+  color: var(--ink-muted);
+  opacity: 0.65;
+  font-size: 11px;
+  text-align: right;
+  user-select: none;
+}
+
+.zym-hero-row-result {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  color: var(--ink-strong);
+  font-size: 14px;
+}
+
+.zym-hero-row-result .katex {
+  font-size: 0.95em;
+  color: var(--ink-strong);
+}
+
+.zym-hero-row-comment {
+  color: var(--syntax-comment);
+}
+
+.zym-hero-row-note {
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+
+.zym-hero-bode-mini {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  margin-top: 2px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-editor);
+}
+
+.zym-hero-sheet__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-chrome);
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.zym-hero-sheet__run {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.zym-hero-sheet__run:hover {
+  background: var(--accent-soft);
+}
+
+/* ── KPI Strip ───────────────────────────────────────────────────────────── */
+
+.zym-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 30px;
+}
+
+.zym-kpi-card {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-raised);
+}
+
+.zym-kpi-card__value {
+  font-family: var(--font-code);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.zym-kpi-card[data-tone="circuit"] .zym-kpi-card__value {
+  color: var(--circuit-accent);
+}
+
+.zym-kpi-card__label {
+  margin-top: 6px;
+  color: var(--ink-strong);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.zym-kpi-card__detail {
+  margin-top: 3px;
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* ── Sections ────────────────────────────────────────────────────────────── */
+
+.zym-section {
+  padding: 52px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.zym-section--alt {
+  background: var(--bg-chrome);
+}
+
+.zym-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.zym-section__eyebrow {
+  display: inline-block;
+  margin-bottom: 6px;
+  color: var(--accent);
+  font-family: var(--font-code);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.zym-section__eyebrow--circuit {
+  color: var(--circuit-accent);
+}
+
+.zym-section__title {
+  margin: 0;
+  color: var(--ink-strong);
+  font-size: clamp(1.35rem, 2.2vw, 1.8rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.zym-section__desc {
+  margin: 6px 0 0;
+  max-width: 640px;
+  color: var(--ink-muted);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+/* ── Benchmark Panel & Charts ────────────────────────────────────────────── */
+
+.zym-bench-panel {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-editor);
+  overflow: hidden;
+}
+
+.zym-bench-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-chrome);
+}
+
+.zym-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-hover);
+}
+
+.zym-segmented button {
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.zym-segmented button:hover {
+  color: var(--ink);
+}
+
+.zym-segmented button[data-active="true"] {
+  border-color: var(--border);
+  background: var(--bg-editor);
+  color: var(--ink-strong);
+  font-weight: 600;
+}
+
+.zym-bench-body {
+  padding: 18px 20px;
+}
+
+.zym-bench-footnote {
+  padding: 10px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-chrome);
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.zym-chart-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+}
+
+.zym-chart-scale {
+  position: relative;
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr) 204px;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: 11px;
+}
+
+.zym-chart-axis {
+  position: relative;
+  height: 16px;
+}
+
+.zym-chart-tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.zym-chart-tick:first-child {
+  transform: translateX(0);
+}
+
+.zym-chart-tick:last-child {
+  transform: translateX(-100%);
+}
+
+.zym-bar-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.zym-bar-row {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr) 204px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.zym-bar-row:last-child {
+  border-bottom: 0;
+}
+
+.zym-bar-lib {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.zym-bar-lib__name {
+  color: var(--ink-strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.zym-bar-lib__meta {
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: 11px;
+}
+
+.zym-bar-track {
+  position: relative;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--bg-result);
+  overflow: hidden;
+}
+
+.zym-bar-gridline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: color-mix(in srgb, var(--border-strong) 55%, transparent);
+  pointer-events: none;
+}
+
+.zym-bar-fill {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  min-width: 3px;
+  border-radius: 4px;
+  background: var(--accent);
+  transition: width 260ms var(--ease-standard);
+}
+
+.zym-bar-fill--16t {
+  background: color-mix(in srgb, var(--accent) 82%, var(--success));
+}
+
+.zym-bar-stats {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 10px;
+  font-family: var(--font-code);
+  font-variant-numeric: tabular-nums;
+}
+
+.zym-bar-speedup {
+  color: var(--ink-strong);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.zym-bar-speedup--slow {
+  color: var(--warning);
+}
+
+.zym-bar-ratio {
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+
+.zym-bar-wins {
+  color: var(--ink-muted);
+  font-size: 11.5px;
+  min-width: 40px;
+  text-align: right;
+}
+
+.zym-bar-note {
+  grid-column: 2 / -1;
+  margin-top: -2px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+/* ── Bidirectional Domain Bars (around 1x center line) ───────────────────── */
+
+.zym-domain-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.zym-domain-pill {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-chrome);
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.zym-domain-pill:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.zym-domain-pill[data-active="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.zym-domain-summary {
+  padding: 11px 14px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-result);
+}
+
+.zym-domain-summary__title {
+  color: var(--ink-strong);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.zym-domain-summary__text {
+  margin: 4px 0 0;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.zym-bidir-track {
+  position: relative;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--bg-result);
+  overflow: hidden;
+}
+
+.zym-bidir-center {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border-strong);
+  z-index: 2;
+}
+
+.zym-bidir-fill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 3px;
+  z-index: 1;
+  transition:
+    left 260ms var(--ease-standard),
+    width 260ms var(--ease-standard);
+}
+
+.zym-bidir-fill--win {
+  left: 50%;
+  background: var(--accent);
+}
+
+.zym-bidir-fill--loss {
+  background: var(--warning);
+}
+
+/* ── Tables & Highlights ─────────────────────────────────────────────────── */
+
+.zym-table-wrap {
+  margin-top: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+.zym-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+
+.zym-table th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-chrome);
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.zym-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  color: var(--ink);
+  vertical-align: top;
+}
+
+.zym-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.zym-table--num {
+  font-family: var(--font-code);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.zym-highlight-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.zym-highlight-card {
+  padding: 14px 15px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-chrome);
+}
+
+.zym-highlight-card__tag {
+  color: var(--accent);
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.zym-highlight-card__metric {
+  margin-top: 6px;
+  color: var(--ink-strong);
+  font-family: var(--font-code);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.zym-highlight-card__title {
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.zym-highlight-card__sub {
+  margin-top: 4px;
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ── Simulation & Ecosystem Grids ────────────────────────────────────────── */
+
+.zym-sim-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.zym-sim-card {
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-editor);
+}
+
+.zym-sim-card__val {
+  color: var(--circuit-accent);
+  font-family: var(--font-code);
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.zym-sim-card__title {
+  margin-top: 6px;
+  color: var(--ink-strong);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.zym-sim-card__desc {
+  margin-top: 4px;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.zym-pill {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.zym-pill--dae {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.zym-pill--circuit {
+  background: var(--circuit-soft);
+  color: var(--circuit-accent);
+}
+
+/* ── Ecosystem Split (Code + 3 Platform Cards) ───────────────────────────── */
+
+.zym-eco-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.zym-code-card {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-editor);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.zym-code-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-chrome);
+}
+
+.zym-code-card__pre {
+  margin: 0;
+  padding: 16px;
+  overflow-x: auto;
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: 12.5px;
+  line-height: 1.65;
+  flex: 1;
+}
+
+.zym-platform-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.zym-platform-card {
+  flex: 1;
+  padding: 15px 18px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-raised);
+}
+
+.zym-platform-card__badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-chrome);
+  color: var(--accent);
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.zym-platform-card__title {
+  margin-top: 8px;
+  color: var(--ink-strong);
+  font-size: 14.5px;
+  font-weight: 650;
+}
+
+.zym-platform-card__summary {
+  margin-top: 4px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* ── Quick Launch Workbook Cards ─────────────────────────────────────────── */
+
+.zym-workbook-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.zym-workbook-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-editor);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.zym-workbook-card:hover {
+  border-color: var(--accent);
+  background: var(--bg-chrome);
+  transform: translateY(-1px);
+}
+
+.zym-workbook-card__title {
+  margin-top: 8px;
+  color: var(--ink-strong);
+  font-size: 14.5px;
+  font-weight: 650;
+}
+
+.zym-workbook-card__desc {
+  margin-top: 4px;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.zym-workbook-card__code {
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg-result);
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: 11.5px;
+  line-height: 1.55;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+/* ── Footer ──────────────────────────────────────────────────────────────── */
+
+.zym-home-footer {
+  padding: 26px 0 34px;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+}
+
+.zym-home-footer__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.zym-home-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.zym-home-footer__links a {
+  color: var(--ink-muted);
+  text-decoration: none;
+}
+
+.zym-home-footer__links a:hover {
+  color: var(--ink);
+}
+
+/* ── Responsive ──────────────────────────────────────────────────────────── */
+
+@media (max-width: 960px) {
+  .zym-hero__grid,
+  .zym-eco-split {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .zym-kpi-strip,
+  .zym-highlight-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .zym-sim-cards,
+  .zym-workbook-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .zym-home-links {
+    display: none;
+  }
+
+  .zym-chart-scale {
+    display: none;
+  }
+
+  .zym-bar-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .zym-bar-stats {
+    justify-content: flex-start;
+  }
+
+  .zym-bar-note {
+    grid-column: 1 / -1;
+  }
+
+  .zym-hero-sheet__body {
+    grid-template-columns: 1fr;
+  }
+
+  .zym-hero-sheet__divider {
+    height: 1px;
+  }
+
+  .zym-sim-cards,
+  .zym-workbook-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .zym-home-container {
+    padding: 0 16px;
+  }
+
+  .zym-kpi-strip,
+  .zym-highlight-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zym-home {
+    scroll-behavior: auto;
+  }
+
+  .zym-bar-fill,
+  .zym-bidir-fill,
+  .zym-workbook-card {
+    transition: none;
+  }
+}

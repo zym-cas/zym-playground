@@ -42,7 +42,7 @@ import {
 } from "./sheet-e2e.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const BASE_URL = process.env.SMOKE_URL ?? "http://localhost:4173/";
+const BASE_URL = process.env.SMOKE_URL ?? "http://localhost:4173/#playground";
 const SHOT_REL = "preview/first-screen.png";
 const SHOT_PATH = path.join(ROOT, SHOT_REL);
 

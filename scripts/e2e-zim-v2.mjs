@@ -32,7 +32,7 @@ import {
   waitUntil,
 } from "./sheet-e2e.mjs";
 
-const BASE_URL = process.env.SMOKE_URL ?? "http://localhost:4173/";
+const BASE_URL = process.env.SMOKE_URL ?? "http://localhost:4173/#playground";
 const ROOT = path.resolve(import.meta.dirname, "..");
 const SHOT = path.join(ROOT, "preview", "zym-v2-session.png");
 
