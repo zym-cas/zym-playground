@@ -330,4 +330,79 @@ describe("v2.0 conformance T01–T14", () => {
     const warning = check("x(y + 1)").find((item) => item.code === "W201");
     expect(warning?.severity).toBe("warning");
   });
+
+  it("Batch W1: solves inequalities natively via solve and solve_inequality", () => {
+    const session = newSession();
+    const ltSol = session.eval("solve(x^2 < 4, x)", 1);
+    expect(ltSol.kind).toBe("expr");
+    expect(session.infix(ltSol)).toContain("-2");
+    expect(session.infix(ltSol)).toContain("2");
+    expect(session.latex(ltSol).length).toBeGreaterThan(0);
+
+    const ratSol = session.eval("solve_inequality((x - 1)/(x + 2) >= 0, x)", 2);
+    expect(ratSol.kind).toBe("expr");
+    expect(session.infix(ratSol)).toContain("-2");
+    expect(session.infix(ratSol)).toContain("1");
+  });
+
+  it("Batch W1: full 13-predicate assumptions, 3-valued ask, unassume and simplify_with_assumptions", () => {
+    const session = newSession();
+    session.exec("assume x > 0", 1);
+    expect(session.eval('ask(x, "positive")', 2)).toEqual({ kind: "bool", value: true });
+    expect(session.eval('ask(x, "negative")', 3)).toEqual({ kind: "bool", value: false });
+    expect(session.eval('ask(x, "integer")', 4)).toEqual({ kind: "bool", value: null });
+    expect(session.eval('ask(x^2 + 1, "positive")', 5)).toEqual({ kind: "bool", value: true });
+    expect(session.infix(session.eval("simplify_with_assumptions(sqrt(x^2))", 6))).toBe("x");
+
+    const contra = session.evalWithDiagnostics("assume x < 0", 7);
+    expect(contra.diagnostics[0]?.code).toBe("E405");
+    expect(session.eval('ask(x, "positive")', 8)).toEqual({ kind: "bool", value: true });
+
+    session.exec("unassume x", 9);
+    expect(session.eval('ask(x, "positive")', 10)).toEqual({ kind: "bool", value: null });
+
+    session.exec("assume x < 0", 11);
+    expect(session.infix(session.eval("refine(sqrt(x^2))", 12))).toBe("-x");
+
+    session.exec("assume z: zero", 13);
+    expect(session.eval('ask(z, "zero")', 14)).toEqual({ kind: "bool", value: true });
+  });
+
+  it("Batch W1: native matrix arithmetic, rank, transpose, nullspace, trace, row_join and col_join", () => {
+    const session = newSession();
+    session.eval("A = [[1, 2], [3, 4]]", 1);
+    session.eval("B = [[2, 0], [1, 2]]", 2);
+
+    expect(session.infix(session.eval("trace(A)", 3))).toBe("5");
+    expect(session.infix(session.eval("rank([[1, 2], [2, 4]])", 4))).toBe("1");
+    expect(session.eval("nullspace([[1, 2], [2, 4]])", 5).kind).toBe("list");
+    expect(session.infix(session.eval("A + B", 6))).toBe("[[3, 2], [4, 6]]");
+    expect(session.infix(session.eval("A - B", 7))).toBe("[[-1, 2], [2, 2]]");
+    expect(session.infix(session.eval("2 * A", 8))).toBe("[[2, 4], [6, 8]]");
+    expect(session.infix(session.eval("-A", 9))).toBe("[[-1, -2], [-3, -4]]");
+    expect(session.infix(session.eval("row_join(A, B)", 10))).toBe("[[1, 2, 2, 0], [3, 4, 1, 2]]");
+    expect(session.infix(session.eval("col_join(A, B)", 11))).toBe("[[1, 2], [3, 4], [2, 0], [1, 2]]");
+  });
+
+  it("Batch W1: from_latex equations/inequalities, piecewise and count_ops", () => {
+    const session = newSession();
+    const eq = session.eval('from_latex("x^2 + 1 = 0")', 1);
+    expect(eq.kind).toBe("equation");
+
+    const ineq = session.eval('from_latex("x \\\\le y")', 2);
+    expect(ineq.kind).toBe("inequality");
+    if (ineq.kind === "inequality") {
+      expect(ineq.op).toBe("<=");
+    }
+
+    const badTex = expectError(session, 'from_latex("\\\\frac{1}{")', "E503", 3);
+    expect(badTex.message).toContain("LaTeX");
+
+    const pw = session.eval("piecewise([[x, x > 0], [-x, true]])", 4);
+    expect(pw.kind).toBe("expr");
+    expect(session.infix(pw)).toContain("piecewise");
+
+    const ops = session.eval("count_ops(x^2 + 2*x + 1)", 5);
+    expect(Number(session.infix(ops))).toBeGreaterThanOrEqual(3);
+  });
 });

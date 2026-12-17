@@ -37,10 +37,20 @@ describe("vendor/zym-wasm", () => {
     expect(wasm.byteLength).toBeGreaterThan(1_000_000);
   });
 
-  it("declares the audited classes in the typings", () => {
+  it("declares the audited classes and Batch W1 exports in the typings", () => {
     const dts = read("zym_wasm.d.ts");
-    for (const name of ["ZymContext", "ZymExpr", "ZymMatrix", "ZymIntMatrix"]) {
+    for (const name of [
+      "ZymContext",
+      "ZymExpr",
+      "ZymMatrix",
+      "ZymIntMatrix",
+      "ZymParseDiagnostic",
+      "ZymParseResult",
+    ]) {
       expect(dts, name).toContain(`export class ${name}`);
+    }
+    for (const fnName of ["solveInequality", "fromLatexChecked", "piecewise", "constExpr"]) {
+      expect(dts, fnName).toContain(fnName);
     }
     expect(dts).toContain("export default function __wbg_init");
   });

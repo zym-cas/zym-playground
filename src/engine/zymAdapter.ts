@@ -27,8 +27,8 @@
 import { t } from "../i18n";
 import type {
   Coerced,
+  InequalityOperator,
   MatrixValue,
-  ParamType,
   GridPlotType,
   PlotCurve,
   PlotParam,
@@ -158,6 +158,7 @@ const UNARY_METHODS: Readonly<Record<string, (expr: ZymExpr) => ZymExpr>> = {
   sqrtdenest: (expr) => expr.sqrtdenest(),
   nsimplify: (expr) => expr.nsimplify(),
   refine: (expr) => expr.refine(),
+  simplify_with_assumptions: (expr) => expr.simplifyWithAssumptions(),
   fold_parallel: (expr) => expr.foldParallel(),
   expand_parallel: (expr) => expr.expandParallel(),
 };
@@ -231,7 +232,6 @@ export class ZymAdapter implements ZymEnginePort {
   private ctx: ZymContext;
   private currentMode: ReplMode;
   private readonly assumptionMap = new Map<string, Set<string>>();
-  private readonly functionTemplates = new Map<string, { template: ZymExpr; placeholder: ZymExpr }>();
   /** Live JIT handles for every plot currently shown in the sheet. */
   private readonly activePlots = new Map<string, PlotHandle>();
   private plotCounter = 0;
@@ -270,17 +270,14 @@ export class ZymAdapter implements ZymEnginePort {
   }
 
   constant(name: string): ZymExpr {
-    // Build every constant in *this* ZymContext. The module-level `zym.pi()` /
-    // `zym.e()` helpers create nodes in the process-wide default context, and
-    // mixing contexts breaks every subsequent binary operation.
+    // Build every constant in *this* ZymContext via constExpr().
     const canonical = canonicalName(name);
-    // Fixed literals only: no user text ever reaches parse() here.
     const FIXED_LITERALS: Readonly<Record<string, string>> = {
       pi: "pi",
       e: "e",
       i: "i",
       oo: "oo",
-      neginfinity: "neginfinity",
+      neginfinity: "-oo",
       zoo: "zoo",
       nan: "nan",
       EulerGamma: "eulergamma",
@@ -289,7 +286,7 @@ export class ZymAdapter implements ZymEnginePort {
     };
     const literal = FIXED_LITERALS[canonical];
     if (literal === undefined) return this.ctx.symbol(canonical);
-    return this.ctx.parse(literal);
+    return this.ctx.constExpr(literal);
   }
 
   add(a: ZymExpr, b: ZymExpr): ZymExpr {
@@ -335,16 +332,7 @@ export class ZymAdapter implements ZymEnginePort {
         t("adapter.functionNotImplemented", { name }),
       );
     }
-    let cached = this.functionTemplates.get(canonical);
-    if (cached === undefined) {
-      const placeholderName = "__zym_arg";
-      const placeholder = this.ctx.symbol(placeholderName);
-      const template = this.ctx.parse(`${engineName}(${placeholderName})`);
-      cached = { template, placeholder };
-      this.functionTemplates.set(canonical, cached);
-    }
-    // xreplace is non-destructive: the cached template remains valid.
-    return cached.template.xreplace(cached.placeholder, arg);
+    return this.ctx.func(engineName, [arg]);
   }
 
   // ── matrices ────────────────────────────────────────────────────────────
@@ -362,19 +350,32 @@ export class ZymAdapter implements ZymEnginePort {
     return mat.get(row, col);
   }
 
+  matrixAdd(a: ZymMatrix, b: ZymMatrix): ZymMatrix {
+    return a.add(b);
+  }
+
+  matrixSub(a: ZymMatrix, b: ZymMatrix): ZymMatrix {
+    return a.sub(b);
+  }
+
+  matrixMul(a: ZymMatrix, b: ZymMatrix): ZymMatrix {
+    return a.mul(b).simplify();
+  }
+
+  matrixScale(mat: ZymMatrix, scalar: ZymExpr): ZymMatrix {
+    return mat.scale(scalar);
+  }
+
+  matrixNeg(mat: ZymMatrix): ZymMatrix {
+    return mat.neg();
+  }
+
   matrixInverse(mat: ZymMatrix): ZymMatrix {
     return mat.inv();
   }
 
   matrixTranspose(mat: ZymMatrix): ZymMatrix {
-    const rows = this.matrixRows(mat);
-    const transposed: ZymExpr[][] = [];
-    for (let col = 0; col < mat.cols; col += 1) {
-      const line: ZymExpr[] = [];
-      for (let row = 0; row < mat.rows; row += 1) line.push(rows[row]![col]!);
-      transposed.push(line);
-    }
-    return this.matrixFromRows(transposed);
+    return mat.transpose();
   }
 
   matrixDet(mat: ZymMatrix): ZymExpr {
@@ -384,6 +385,26 @@ export class ZymAdapter implements ZymEnginePort {
   matrixRref(mat: ZymMatrix): { mat: ZymMatrix; pivots: number[] } {
     const pair = mat.rref() as unknown as [ZymMatrix, number[]];
     return { mat: pair[0], pivots: [...pair[1]] };
+  }
+
+  matrixRank(mat: ZymMatrix): number {
+    return mat.rank();
+  }
+
+  matrixNullspace(mat: ZymMatrix): ZymMatrix[] {
+    return mat.nullspace();
+  }
+
+  matrixTrace(mat: ZymMatrix): ZymExpr {
+    return mat.trace();
+  }
+
+  matrixRowJoin(a: ZymMatrix, b: ZymMatrix): ZymMatrix {
+    return a.rowJoin(b);
+  }
+
+  matrixColJoin(a: ZymMatrix, b: ZymMatrix): ZymMatrix {
+    return a.colJoin(b);
   }
 
   matrixCharPoly(mat: ZymMatrix, variable: ZymExpr): ZymExpr {
@@ -417,37 +438,22 @@ export class ZymAdapter implements ZymEnginePort {
   // ── assumptions ─────────────────────────────────────────────────────────
 
   assume(name: string, predicate: string): boolean {
-    const current = this.assumptionMap.get(name) ?? new Set<string>();
-    const opposite = OPPOSITES[predicate];
-    if (opposite !== undefined && current.has(opposite)) {
+    try {
+      this.ctx.assume(name, predicate);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : undefined;
       fail(
         "domain",
         "E405",
         { start: 0, end: 0 },
-        t("adapter.assumptionConflict", { name, opposite, predicate }),
-        t("adapter.assumptionConflictHint"),
+        t("adapter.assumptionConflictEngine", { name, predicate }),
+        detail ? `${detail}；${t("adapter.assumptionConflictHint")}` : t("adapter.assumptionConflictHint"),
       );
     }
+    const current = this.assumptionMap.get(name) ?? new Set<string>();
     current.add(predicate);
     this.assumptionMap.set(name, current);
-
-    if (predicate === "positive") {
-      try {
-        this.ctx.assumePositive(name);
-      } catch {
-        return false;
-      }
-      return true;
-    }
-    if (predicate === "real") {
-      try {
-        this.ctx.assumeReal(name);
-      } catch {
-        return false;
-      }
-      return true;
-    }
-    return false;
+    return true;
   }
 
   unassume(name: string): readonly string[] {
@@ -455,67 +461,17 @@ export class ZymAdapter implements ZymEnginePort {
     if (current === undefined) return [];
     const removed = [...current];
     this.assumptionMap.delete(name);
-    // wasm only supports context-wide clearing; already-interned symbols keep
-    // their immutable attributes. The session-level store is authoritative for
-    // `ask`, while `clearAssumptions` removes the request stack for new work.
     try {
-      this.ctx.clearAssumptions();
-      for (const [symbol, predicates] of this.assumptionMap) {
-        for (const predicate of predicates) {
-          if (predicate === "positive") this.ctx.assumePositive(symbol);
-          else if (predicate === "real") this.ctx.assumeReal(symbol);
-        }
-      }
+      this.ctx.unassume(name);
     } catch {
-      // Keep the JS-level removal; engine-side immutability is reported by the
-      // command result rather than crashing the session.
+      // Keep JS-level removal if the context is already tearing down.
     }
     return removed;
   }
 
   ask(expr: ZymExpr, predicate: string): boolean | null {
-    // Exact rational values can be decided without the engine.
-    const rational = this.exprAsRational(expr);
-    if (rational !== null) {
-      const numerator = BigInt(rational[0]);
-      const denominator = BigInt(rational[1]);
-      const isInteger = denominator === 1n;
-      switch (predicate) {
-        case "real":
-        case "complex":
-        case "rational":
-        case "finite":
-          return true;
-        case "integer":
-          return isInteger;
-        case "positive":
-          return numerator > 0n;
-        case "negative":
-          return numerator < 0n;
-        case "nonnegative":
-          return numerator >= 0n;
-        case "nonpositive":
-          return numerator <= 0n;
-        case "nonzero":
-          return numerator !== 0n;
-        case "even":
-          return isInteger && numerator % 2n === 0n;
-        case "odd":
-          return isInteger && (numerator < 0n ? -numerator : numerator) % 2n === 1n;
-        default:
-          return null;
-      }
-    }
-
-    const name = this.symbolNameOf(expr);
-    if (name === null) return null;
-    const facts = this.assumptionMap.get(name);
-    if (facts === undefined) return null;
-    if (facts.has(predicate)) return true;
-    if (IMPLIED[predicate]?.some((implied) => facts.has(implied)) === true) return true;
-    const opposite = OPPOSITES[predicate];
-    if (opposite !== undefined && facts.has(opposite)) return false;
-    return null;
+    const answer = this.ctx.ask(expr, predicate);
+    return answer === undefined ? null : answer;
   }
 
   assumptionsFor(name: string): readonly string[] {
@@ -540,12 +496,6 @@ export class ZymAdapter implements ZymEnginePort {
     // context they were compiled from, so a document pass never accumulates
     // sessions across keystrokes.
     this.releasePlots();
-    for (const cached of this.functionTemplates.values()) {
-      // These are private cache objects not referenced by any ZymValue.
-      cached.placeholder.free();
-      cached.template.free();
-    }
-    this.functionTemplates.clear();
     this.assumptionMap.clear();
     try {
       this.ctx.free();
@@ -913,6 +863,8 @@ export class ZymAdapter implements ZymEnginePort {
         return this.sum(args, spans, span);
       case "solve":
         return this.solve(args, spans, span);
+      case "solve_inequality":
+        return this.solveInequality(args, spans, span);
       case "solve_system":
         return this.solveSystem(args, spans, span);
       case "solve_parametric":
@@ -955,16 +907,57 @@ export class ZymAdapter implements ZymEnginePort {
       }
       case "rank": {
         const matrix = this.matrixArg(args[0]!, spans[0] ?? span);
-        const result = this.matrixRref(matrix.mat);
-        return { kind: "expr", expr: this.integer(result.pivots.length) };
+        return { kind: "expr", expr: this.integer(this.matrixRank(matrix.mat)) };
       }
       case "transpose": {
         const matrix = this.matrixArg(args[0]!, spans[0] ?? span);
         const mat = this.matrixTranspose(matrix.mat);
         return { kind: "matrix", mat, rows: mat.rows, cols: mat.cols };
       }
-      case "nullspace":
-        return this.nullspace(args, spans, span);
+      case "nullspace": {
+        const matrix = this.matrixArg(args[0]!, spans[0] ?? span);
+        return listOf(
+          this.matrixNullspace(matrix.mat).map((mat) => ({
+            kind: "matrix",
+            mat,
+            rows: mat.rows,
+            cols: mat.cols,
+          })),
+        );
+      }
+      case "trace": {
+        const matrix = this.matrixArg(args[0]!, spans[0] ?? span);
+        this.requireSquare(matrix, spans[0] ?? span, "trace");
+        return { kind: "expr", expr: this.matrixTrace(matrix.mat) };
+      }
+      case "row_join": {
+        const left = this.matrixArg(args[0]!, spans[0] ?? span);
+        const right = this.matrixArg(args[1]!, spans[1] ?? span);
+        if (left.rows !== right.rows) {
+          fail(
+            "domain",
+            "E403",
+            spans[1] ?? span,
+            t("adapter.matrixRowJoinShape", { leftRows: left.rows, rightRows: right.rows }),
+          );
+        }
+        const mat = this.matrixRowJoin(left.mat, right.mat);
+        return { kind: "matrix", mat, rows: mat.rows, cols: mat.cols };
+      }
+      case "col_join": {
+        const left = this.matrixArg(args[0]!, spans[0] ?? span);
+        const right = this.matrixArg(args[1]!, spans[1] ?? span);
+        if (left.cols !== right.cols) {
+          fail(
+            "domain",
+            "E403",
+            spans[1] ?? span,
+            t("adapter.matrixColJoinShape", { leftCols: left.cols, rightCols: right.cols }),
+          );
+        }
+        const mat = this.matrixColJoin(left.mat, right.mat);
+        return { kind: "matrix", mat, rows: mat.rows, cols: mat.cols };
+      }
       case "charpoly": {
         const matrix = this.matrixArg(args[0]!, spans[0] ?? span);
         this.requireSquare(matrix, spans[0] ?? span, "charpoly");
@@ -988,19 +981,43 @@ export class ZymAdapter implements ZymEnginePort {
         if (text.kind !== "string") {
           fail("type", "E301", spans[0] ?? span, t("adapter.fromLatexExpectsString"));
         }
-        if (
-          /[=<>]/.test(text.value) ||
-          /\\(?:le|leq|ge|geq|ne|neq)\b/.test(text.value)
-        ) {
-          fail(
-            "engine",
-            "E503",
-            spans[0] ?? span,
-            t("adapter.fromLatexRelation"),
-            t("adapter.fromLatexRelationHint"),
-          );
+        const checked = this.ctx.fromLatexChecked(text.value);
+        try {
+          const parsed = checked.expr;
+          if (!checked.ok || parsed === undefined) {
+            const err = checked.error;
+            const detail = err?.message;
+            err?.free();
+            fail(
+              "engine",
+              "E503",
+              spans[0] ?? span,
+              t("adapter.fromLatexParseFailed"),
+              detail,
+            );
+          }
+          if (parsed.isRelation()) {
+            const op = parsed.relOp();
+            const lhs = parsed.lhs();
+            const rhs = parsed.rhs();
+            if (op === "eq") {
+              return { kind: "equation", lhs, rhs };
+            }
+            const mappedOp = REL_OP_FROM_WASM[op ?? ""];
+            if (mappedOp !== undefined) {
+              return { kind: "inequality", op: mappedOp, lhs, rhs };
+            }
+          }
+          return { kind: "expr", expr: parsed };
+        } finally {
+          checked.free();
         }
-        return { kind: "expr", expr: this.ctx.parseLatex(text.value) };
+      }
+      case "piecewise":
+        return this.piecewise(args, spans, span);
+      case "count_ops": {
+        const expr = coerceExpr(args[0]!, this, spans[0] ?? span, 0);
+        return { kind: "expr", expr: this.integer(expr.expr.countOps()) };
       }
       case "latex": {
         const formatted = formatValue(args[0]!, this, this.mode);
@@ -1876,23 +1893,82 @@ export class ZymAdapter implements ZymEnginePort {
     return { kind: "expr", expr: expr.expr.summation(asExpr(variable), lo.expr, hi.expr) };
   }
 
+  private relationExpr(
+    op: "==" | InequalityOperator,
+    lhs: ZymExpr,
+    rhs: ZymExpr,
+  ): ZymExpr {
+    switch (op) {
+      case "==":
+        return this.ctx.eq(lhs, rhs);
+      case "!=":
+        return this.ctx.ne(lhs, rhs);
+      case "<":
+        return this.ctx.lt(lhs, rhs);
+      case "<=":
+        return this.ctx.le(lhs, rhs);
+      case ">":
+        return this.ctx.gt(lhs, rhs);
+      case ">=":
+        return this.ctx.ge(lhs, rhs);
+    }
+  }
+
   private solve(args: readonly ZymValue[], spans: readonly Span[], span: Span): ZymValue {
     if (args[0]!.kind === "list") {
       return this.solveSystem(args, spans, span);
     }
     if (args[0]!.kind === "inequality") {
-      fail(
-        "engine",
-        "E503",
-        spans[0] ?? span,
-        t("adapter.inequalityUnsupported"),
-        t("adapter.inequalityUnsupportedHint"),
-      );
+      const variable = coerceSignatureByIndex("solve", args, spans, this, 1);
+      const rel = this.relationExpr(args[0]!.op, args[0]!.lhs, args[0]!.rhs);
+      return { kind: "expr", expr: this.ctx.solveInequality(rel, asExpr(variable)) };
     }
     const target = coerceArg(args[0]!, "ZeroExpr", this, spans[0] ?? span, 0);
     const variable = coerceSignatureByIndex("solve", args, spans, this, 1);
     const solutions = asExpr(target).solve(asExpr(variable));
     return listOf(solutions.map((expr) => ({ kind: "expr", expr })));
+  }
+
+  private solveInequality(args: readonly ZymValue[], spans: readonly Span[], span: Span): ZymValue {
+    const relation = coerceArg(args[0]!, "Relation", this, spans[0] ?? span, 0);
+    if (relation.tag !== "relation") {
+      fail("type", "E301", spans[0] ?? span, t("adapter.relationExpected", { name: "solve_inequality" }));
+    }
+    const variable = coerceSignatureByIndex("solve_inequality", args, spans, this, 1);
+    const relExpr =
+      relation.value.kind === "equation"
+        ? this.ctx.eq(relation.value.lhs, relation.value.rhs)
+        : this.relationExpr(relation.value.op, relation.value.lhs, relation.value.rhs);
+    return { kind: "expr", expr: this.ctx.solveInequality(relExpr, asExpr(variable)) };
+  }
+
+  private piecewise(args: readonly ZymValue[], spans: readonly Span[], span: Span): ZymValue {
+    const input = args[0];
+    if (input === undefined || input.kind !== "list" || input.items.length === 0) {
+      fail("type", "E301", spans[0] ?? span, t("adapter.piecewiseBranches"));
+    }
+    const branches: [ZymExpr, ZymExpr | boolean][] = [];
+    for (const item of input.items) {
+      if (item.kind !== "list" || item.items.length !== 2) {
+        fail("type", "E301", spans[0] ?? span, t("adapter.piecewiseBranchPair"));
+      }
+      const branchExpr = coerceExpr(item.items[0]!, this, spans[0] ?? span, 0).expr;
+      const cond = item.items[1]!;
+      let branchCond: ZymExpr | boolean;
+      if (cond.kind === "bool" && cond.value !== null) {
+        branchCond = cond.value;
+      } else if (cond.kind === "equation") {
+        branchCond = this.ctx.eq(cond.lhs, cond.rhs);
+      } else if (cond.kind === "inequality") {
+        branchCond = this.relationExpr(cond.op, cond.lhs, cond.rhs);
+      } else if (cond.kind === "expr" || cond.kind === "symbol") {
+        branchCond = cond.expr;
+      } else {
+        fail("type", "E301", spans[0] ?? span, t("adapter.piecewiseCondition"));
+      }
+      branches.push([branchExpr, branchCond]);
+    }
+    return { kind: "expr", expr: this.ctx.piecewise(branches) };
   }
 
   private solveSystem(args: readonly ZymValue[], spans: readonly Span[], span: Span): ZymValue {
@@ -1983,32 +2059,6 @@ export class ZymAdapter implements ZymEnginePort {
       null,
     );
     return listOf(basis.map((expr) => ({ kind: "expr", expr })));
-  }
-
-  private nullspace(args: readonly ZymValue[], spans: readonly Span[], span: Span): ZymValue {
-    const matrix = this.matrixArg(args[0]!, spans[0] ?? span);
-    const { mat: reduced, pivots } = this.matrixRref(matrix.mat);
-    const pivotSet = new Set(pivots);
-    const basis: ZymValue[] = [];
-    for (let free = 0; free < matrix.cols; free += 1) {
-      if (pivotSet.has(free)) continue;
-      const column: ZymExpr[] = [];
-      for (let row = 0; row < matrix.cols; row += 1) {
-        column.push(row === free ? this.integer(1) : this.integer(0));
-      }
-      pivots.forEach((pivot, pivotRow) => {
-        const coefficient = this.matrixGet(reduced, pivotRow, free);
-        column[pivot] = coefficient.neg();
-      });
-      const basisMatrix = this.matrixFromRows(column.map((entry) => [entry]));
-      basis.push({
-        kind: "matrix",
-        mat: basisMatrix,
-        rows: basisMatrix.rows,
-        cols: 1,
-      });
-    }
-    return listOf(basis);
   }
 
   private intNormalForm(
@@ -2140,6 +2190,7 @@ export class ZymAdapter implements ZymEnginePort {
           "finite",
           "even",
           "odd",
+          "zero",
         ],
       },
       this,
@@ -2155,25 +2206,12 @@ export class ZymAdapter implements ZymEnginePort {
 // Small helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-const OPPOSITES: Readonly<Record<string, string>> = {
-  positive: "negative",
-  negative: "positive",
-  nonnegative: "nonpositive",
-  nonpositive: "nonnegative",
-  real: "complex",
-  complex: "real",
-  even: "odd",
-  odd: "even",
-};
-
-const IMPLIED: Readonly<Record<string, readonly string[]>> = {
-  real: ["positive", "negative", "nonnegative", "nonpositive", "integer", "rational"],
-  complex: ["real", "positive", "negative", "nonnegative", "nonpositive"],
-  integer: ["rational"],
-  rational: ["real"],
-  nonnegative: ["real", "positive", "nonnegative"],
-  nonpositive: ["real", "negative", "nonpositive"],
-  nonzero: ["real", "positive", "negative", "nonzero"],
+const REL_OP_FROM_WASM: Readonly<Record<string, InequalityOperator>> = {
+  ne: "!=",
+  lt: "<",
+  le: "<=",
+  gt: ">",
+  ge: ">=",
 };
 
 function listOf(items: readonly ZymValue[]): ZymValue {
@@ -2328,4 +2366,4 @@ function coerceSignatureByIndex(
 }
 
 // Keep the type import referenced (documentation-only in the emitted JS).
-export type { ZymEnginePort, ZymFactor, ZymMatrix, ParamType, ZymValue };
+export type { ZymEnginePort, ZymFactor, ZymMatrix, ZymValue };

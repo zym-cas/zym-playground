@@ -399,10 +399,20 @@ export interface ZymEnginePort {
   matrixFromRows(rows: readonly (readonly ZymExpr[])[]): ZymMatrix;
   matrixRows(mat: ZymMatrix): ZymExpr[][];
   matrixGet(mat: ZymMatrix, row: number, col: number): ZymExpr;
+  matrixAdd(a: ZymMatrix, b: ZymMatrix): ZymMatrix;
+  matrixSub(a: ZymMatrix, b: ZymMatrix): ZymMatrix;
+  matrixMul(a: ZymMatrix, b: ZymMatrix): ZymMatrix;
+  matrixScale(mat: ZymMatrix, scalar: ZymExpr): ZymMatrix;
+  matrixNeg(mat: ZymMatrix): ZymMatrix;
   matrixInverse(mat: ZymMatrix): ZymMatrix;
   matrixTranspose(mat: ZymMatrix): ZymMatrix;
   matrixDet(mat: ZymMatrix): ZymExpr;
   matrixRref(mat: ZymMatrix): { mat: ZymMatrix; pivots: number[] };
+  matrixRank(mat: ZymMatrix): number;
+  matrixNullspace(mat: ZymMatrix): ZymMatrix[];
+  matrixTrace(mat: ZymMatrix): ZymExpr;
+  matrixRowJoin(a: ZymMatrix, b: ZymMatrix): ZymMatrix;
+  matrixColJoin(a: ZymMatrix, b: ZymMatrix): ZymMatrix;
   matrixCharPoly(mat: ZymMatrix, variable: ZymExpr): ZymExpr;
 
   // expression introspection / rendering

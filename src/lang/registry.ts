@@ -307,16 +307,13 @@ export const FUNCTIONS: readonly RegistryEntry[] = [
       CALC,
       94 - index * 8,
       [sig(`${name}(x)`, "expr", [EXPR("x", "弧度表达式")])],
-      { binding: "adapter" },
     ),
   ),
   fn("asin", "反正弦函数", CALC, 58, [sig("asin(x)", "expr", [EXPR("x", "定义域内的表达式")])], {
     aliases: ["arcsin"],
-    binding: "adapter",
   }),
   fn("atan", "反正切函数", CALC, 64, [sig("atan(x)", "expr", [EXPR("x", "任意实数表达式")])], {
     aliases: ["arctan"],
-    binding: "adapter",
   }),
   ...(["sinh", "cosh", "tanh"] as const).map((name, index) =>
     fn(
@@ -325,22 +322,14 @@ export const FUNCTIONS: readonly RegistryEntry[] = [
       CALC,
       58 - index * 4,
       [sig(`${name}(x)`, "expr", [EXPR("x", "实变量表达式")])],
-      { binding: "adapter" },
     ),
   ),
-  fn("exp", "指数函数", CALC, 86, [sig("exp(x)", "expr", [EXPR("x", "指数表达式")])], {
-    binding: "adapter",
-  }),
+  fn("exp", "指数函数", CALC, 86, [sig("exp(x)", "expr", [EXPR("x", "指数表达式")])]),
   fn("log", "自然对数", CALC, 88, [sig("log(x)", "expr", [EXPR("x", "对数自变量")])], {
     aliases: ["ln"],
-    binding: "adapter",
   }),
-  fn("sqrt", "平方根", CALC, 90, [sig("sqrt(x)", "expr", [EXPR("x", "被开方表达式")])], {
-    binding: "adapter",
-  }),
-  fn("abs", "绝对值", CALC, 84, [sig("abs(x)", "expr", [EXPR("x", "任意表达式")])], {
-    binding: "adapter",
-  }),
+  fn("sqrt", "平方根", CALC, 90, [sig("sqrt(x)", "expr", [EXPR("x", "被开方表达式")])]),
+  fn("abs", "绝对值", CALC, 84, [sig("abs(x)", "expr", [EXPR("x", "任意表达式")])]),
   fn(
     "parallel",
     "并联结构（a || b = 1 / (1/a + 1/b)）",
@@ -428,6 +417,19 @@ export const FUNCTIONS: readonly RegistryEntry[] = [
   fn("refine", "结合当前 assume 假设做严格化简", EQ, 60, [
     sig("refine(e)", "expr", [p("e", { kind: "union", options: ["Expr", "Equation"] }, "表达式或方程")]),
   ]),
+  fn("simplify_with_assumptions", "结合当前 assume 假设化简", EQ, 56, [
+    sig("simplify_with_assumptions(e)", "expr", [
+      p("e", { kind: "union", options: ["Expr", "Equation", "Matrix"] }, "表达式、方程或矩阵"),
+    ]),
+  ]),
+  fn("piecewise", "构造分段函数 Piecewise", ["calculus", "equations"], 52, [
+    sig("piecewise([[e1, c1], [e2, true]])", "expr", [
+      p("branches", { kind: "list", elem: "Any" }, "分支列表 [[表达式, 条件], ...]"),
+    ]),
+  ]),
+  fn("count_ops", "统计表达式运算节点数量", EQ, 36, [
+    sig("count_ops(e)", "expr", [EXPR("e")]),
+  ]),
 
   // 7.3 calculus
   fn("diff", "符号求导（支持矩阵逐元素与高阶）", CALC, 92, [
@@ -472,15 +474,18 @@ export const FUNCTIONS: readonly RegistryEntry[] = [
   ], { aliases: ["summation"] }),
 
   // 7.4 solving
-  fn("solve", "单变量方程求解", EQ, 94, [
+  fn("solve", "单变量方程或不等式求解", EQ, 94, [
     sig("solve(eq, x)", "list", [
       p("eq", { kind: "union", options: ["ZeroExpr", "Relation"] }, "方程、不等式或等于零的表达式", { kind: "expr" }),
       SYM("x", "求解变量"),
     ]),
-  ], {
-    binding: "adapter",
-    limitations: ["不等式求解尚未由 zym-wasm 暴露；传入不等式会返回 E503。"],
-  }),
+  ]),
+  fn("solve_inequality", "单变量不等式求解（返回区间 / 集合解）", EQ, 76, [
+    sig("solve_inequality(rel, x)", "expr", [
+      p("rel", "Relation", "不等式或方程"),
+      SYM("x", "求解变量"),
+    ]),
+  ]),
   fn("solve", "多元方程组求解", EQ, 96, [
     sig("solve(eqs, vars)", "list", [
       LIST("eqs", "ZeroExpr", "方程列表；绑定方程会自动归约为 lhs - rhs"),
@@ -519,17 +524,23 @@ export const FUNCTIONS: readonly RegistryEntry[] = [
   fn("inv", "逆矩阵", LIN, 88, [sig("inv(M)", "matrix", [MAT()])]),
   fn("rref", "行最简形", LIN, 72, [sig("rref(M)", "matrix", [MAT()])]),
   fn("rank", "矩阵秩（精确整数）", LIN, 66, [sig("rank(M)", "expr", [MAT()])], {
-    binding: "adapter",
-    engineNote: "由 ZymMatrix.rref() 的 pivot 列数派生。",
+    engineNote: "ZymMatrix.rank()。",
   }),
   fn("transpose", "转置", LIN, 74, [sig("transpose(M)", "matrix", [MAT()])], {
-    binding: "adapter",
-    engineNote: "由 tolist()/get() 重排构造。",
+    engineNote: "ZymMatrix.transpose()。",
   }),
   fn("nullspace", "零空间基向量列表", LIN, 46, [sig("nullspace(M)", "list", [MAT()])], {
-    binding: "adapter",
-    engineNote: "由 RREF 与 pivot 列派生。",
+    engineNote: "ZymMatrix.nullspace()。",
   }),
+  fn("trace", "方阵的迹（对角线元素之和）", LIN, 68, [sig("trace(M)", "expr", [MAT()])], {
+    engineNote: "ZymMatrix.trace()。",
+  }),
+  fn("row_join", "矩阵按行横向拼接 [A | B]", LIN, 46, [
+    sig("row_join(A, B)", "matrix", [MAT("A", "左侧矩阵"), MAT("B", "右侧矩阵")]),
+  ]),
+  fn("col_join", "矩阵按列纵向拼接 [A; B]", LIN, 44, [
+    sig("col_join(A, B)", "matrix", [MAT("A", "上方矩阵"), MAT("B", "下方矩阵")]),
+  ]),
   fn("charpoly", "特征多项式", LIN, 62, [sig("charpoly(M, lam)", "expr", [MAT(), SYM("lam", "特征变量")])]),
   fn("hnf", "整矩阵 Hermite 标准形", LIN, 44, [sig("hnf(M)", "matrix", [INTMAT()])]),
   fn("snf", "整矩阵 Smith 标准形", LIN, 40, [sig("snf(M)", "matrix", [INTMAT()])]),
@@ -585,20 +596,17 @@ export const FUNCTIONS: readonly RegistryEntry[] = [
             "finite",
             "even",
             "odd",
+            "zero",
           ],
         },
         "谓词",
         { kind: "predicate" },
       ),
     ]),
-  ], {
-    binding: "adapter",
-    limitations: ["zym-wasm 未导出 ask；会话层根据 assume 记录回答，未知谓词返回 Unknown。"],
-  }),
-  fn("from_latex", "解析 LaTeX 字符串", EQ, 40, [sig("from_latex(tex)", "expr", [STR("tex", "LaTeX 文本")])], {
-    binding: "adapter",
-    limitations: ["含 = 的关系式暂不能转换为一等方程（Wasm 未暴露 Relation 的 lhs/rhs），会返回 E503。"],
-  }),
+  ]),
+  fn("from_latex", "解析 LaTeX 字符串（支持等式与不等式）", EQ, 40, [
+    sig("from_latex(tex)", "expr", [STR("tex", "LaTeX 文本")]),
+  ]),
   fn("latex", "返回值的标准 LaTeX 文本", EQ, 34, [sig("latex(val)", "string", [p("val", "Any", "任意值", { kind: "expr" })])]),
   fn("lhs", "提取方程 / 不等式左端", EQ, 58, [
     sig("lhs(rel)", "expr", [p("rel", "Relation", "方程或不等式", { kind: "expr" })]),

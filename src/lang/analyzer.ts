@@ -329,6 +329,7 @@ const PREDICATES: ReadonlySet<string> = new Set([
   "finite",
   "even",
   "odd",
+  "zero",
 ]);
 
 /** Analyzes a parsed program in a given session mode. */

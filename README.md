@@ -290,14 +290,7 @@ SwiftShader 可能编译不出 Plotly 的 3D shader。两个脚本共用 `script
 
 ## 已知边界
 
-- 规范里 `rank` / `transpose` / `nullspace` / `ask` 四个命令在 `zym-wasm` 侧尚未暴露；
-  输入时会在结果卡里收到清晰的「尚未在浏览器引擎中开放」提示，不会伪造结果。
-- `solve` 的等式与方程组走 `expr.solve` / `solveSystem`；规范 §4.4 的不等式示例
-  （`solve(x^2 < 4, x)`）依赖 `solve_inequality`，而 `zym-wasm` 尚未暴露该入口，
-  因此 `!=` / `<` / `<=` / `>` / `>=` 会在运行时明确返回 `not-implemented`，不猜测答案。
-- `assume` 目前只有 `positive` / `real` 能真正写入 wasm；其余谓词保留在 REPL 会话层，
-  结果卡会诚实标注「部分假设仅在会话层生效」。`even` / `odd` 等互斥谓词在会话层
-  按 zym-core 的规则先拒收冲突（例如同时声明 even 与 odd）。
+- 已完整接入 `zym-wasm` Batch W1 原生接口：`rank` / `transpose` / `nullspace` / `trace` / `row_join` / `col_join` 与矩阵加减乘数乘取反、`solve` / `solve_inequality` 不等式求解、全部 13 种谓词的 `assume` / `unassume` / 三值 `ask` / `simplify_with_assumptions`、`from_latex` 关系式解析、`piecewise` 与 `count_ops`。
 - `factor_list` 按规范返回 `(单位, [(因子, 重数)])`：multiplicity 0 的单位因子单独
   放在第一位，不再渲染成 `(单位)^0`。
 - 非初等积分 / 极限按 Zym 的诚实语义保留惰性符号形式，并附一行浅灰说明。

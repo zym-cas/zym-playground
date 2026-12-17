@@ -102,17 +102,7 @@ function matrixAdd(
       t("operators.matrixAddShapeHint"),
     );
   }
-  const rows: import("zym-wasm").ZymExpr[][] = [];
-  for (let row = 0; row < left.rows; row += 1) {
-    const line: import("zym-wasm").ZymExpr[] = [];
-    for (let col = 0; col < left.cols; col += 1) {
-      const a = port.matrixGet(left.mat, row, col);
-      const b = port.matrixGet(right.mat, row, col);
-      line.push(subtract ? port.sub(a, b) : port.add(a, b));
-    }
-    rows.push(line);
-  }
-  const mat = port.matrixFromRows(rows);
+  const mat = subtract ? port.matrixSub(left.mat, right.mat) : port.matrixAdd(left.mat, right.mat);
   return { kind: "matrix", mat, rows: left.rows, cols: left.cols };
 }
 
@@ -121,17 +111,9 @@ function matrixScale(
   scalar: ScalarValue,
   port: ZymEnginePort,
 ): MatrixValue {
-  const rows: import("zym-wasm").ZymExpr[][] = [];
-  for (let row = 0; row < matrix.rows; row += 1) {
-    const line: import("zym-wasm").ZymExpr[] = [];
-    for (let col = 0; col < matrix.cols; col += 1) {
-      line.push(port.mul(port.matrixGet(matrix.mat, row, col), scalarExpr(scalar)));
-    }
-    rows.push(line);
-  }
   return {
     kind: "matrix",
-    mat: port.matrixFromRows(rows),
+    mat: port.matrixScale(matrix.mat, scalarExpr(scalar)),
     rows: matrix.rows,
     cols: matrix.cols,
   };
@@ -197,25 +179,9 @@ function matrixMultiply(
       t("operators.matrixMultiplyShapeHint"),
     );
   }
-  const rows: import("zym-wasm").ZymExpr[][] = [];
-  for (let row = 0; row < left.rows; row += 1) {
-    const line: import("zym-wasm").ZymExpr[] = [];
-    for (let col = 0; col < right.cols; col += 1) {
-      let sum: import("zym-wasm").ZymExpr | null = null;
-      for (let k = 0; k < left.cols; k += 1) {
-        const product = port.mul(
-          port.matrixGet(left.mat, row, k),
-          port.matrixGet(right.mat, k, col),
-        );
-        sum = sum === null ? product : port.add(sum, product);
-      }
-      line.push(port.simplify(sum ?? port.integer(0)));
-    }
-    rows.push(line);
-  }
   return {
     kind: "matrix",
-    mat: port.matrixFromRows(rows),
+    mat: port.matrixMul(left.mat, right.mat),
     rows: left.rows,
     cols: right.cols,
   };
@@ -452,22 +418,13 @@ export function applyUnary(
     case "symbol":
     case "expr":
       return makeExpr(port.neg(value.expr));
-    case "matrix": {
-      const rows: import("zym-wasm").ZymExpr[][] = [];
-      for (let row = 0; row < value.rows; row += 1) {
-        const line: import("zym-wasm").ZymExpr[] = [];
-        for (let col = 0; col < value.cols; col += 1) {
-          line.push(port.neg(port.matrixGet(value.mat, row, col)));
-        }
-        rows.push(line);
-      }
+    case "matrix":
       return {
         kind: "matrix",
-        mat: port.matrixFromRows(rows),
+        mat: port.matrixNeg(value.mat),
         rows: value.rows,
         cols: value.cols,
       };
-    }
     case "equation":
       return {
         kind: "equation",
